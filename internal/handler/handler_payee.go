@@ -59,10 +59,6 @@ func (h *PayeeHandler) HandleGetPayees(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PayeeHandler) HandleGetPayee(w http.ResponseWriter, r *http.Request) {
-	type rspSchema struct {
-		Payees []models.Payee `json:"data"`
-	}
-
 	payeeID, err := parseUUIDFromPath("payee_id", r)
 	if err != nil {
 		respondWithError(w, http.StatusBadRequest, "", err)
