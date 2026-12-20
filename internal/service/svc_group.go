@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"log/slog"
 
 	"github.com/YouWantToPinch/pincher-api/internal/database"
 	"github.com/YouWantToPinch/pincher-api/internal/models"
@@ -41,7 +40,6 @@ func NewGroupService(repo repository.GroupRepository) *GroupAPIService {
 }
 
 func (s *GroupAPIService) CreateGroup(ctx context.Context, name, notes string) (Group, error) {
-	slog.Error(name)
 	if name == "" {
 		return Group{}, ErrGroupInvalidInputName
 	}

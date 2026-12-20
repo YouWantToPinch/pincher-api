@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"log/slog"
 
 	"github.com/YouWantToPinch/pincher-api/internal/database"
 	"github.com/YouWantToPinch/pincher-api/internal/models"
@@ -42,7 +41,6 @@ func NewPayeeService(repo repository.PayeeRepository) *PayeeAPIService {
 }
 
 func (s *PayeeAPIService) CreatePayee(ctx context.Context, name, notes string) (Payee, error) {
-	slog.Error(name)
 	if name == "" {
 		return Payee{}, ErrPayeeInvalidInputName
 	}
