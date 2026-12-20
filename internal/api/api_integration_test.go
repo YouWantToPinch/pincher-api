@@ -244,7 +244,7 @@ func Test_CRUD(t *testing.T) {
 		// UPDATE account
 		c.Request(c.UpdateAccount(jwt1, budgetID1, accountID1, "Test Account", "Test user's first account, now updated."), http.StatusNoContent)
 		// DELETE account SOFT
-		c.Request(c.DeleteBudgetAccount(jwt1, budgetID1, accountID1, "Test Account", false), http.StatusOK)
+		c.Request(c.DeleteBudgetAccount(jwt1, budgetID1, accountID1, "Test Account", false), http.StatusNoContent)
 		// DELETE account HARD
 		c.Request(c.DeleteBudgetAccount(jwt1, budgetID1, accountID1, "Test Account", true), http.StatusNoContent)
 	})
@@ -305,7 +305,7 @@ func Test_CRUD(t *testing.T) {
 		c.Request(c.DeleteTransaction(jwt1, budgetID1, transactionID3), http.StatusNoContent)
 
 		// DELETE tempAccount (should work, as we expect all of its one txn to be deleted)
-		c.Request(c.DeleteBudgetAccount(jwt1, budgetID1, accountID1, "tempAccount", false), http.StatusOK)
+		c.Request(c.DeleteBudgetAccount(jwt1, budgetID1, accountID1, "tempAccount", false), http.StatusNoContent)
 		c.Request(c.DeleteBudgetAccount(jwt1, budgetID1, accountID1, "tempAccount", true), http.StatusNoContent)
 	})
 }

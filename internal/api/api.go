@@ -170,7 +170,7 @@ func SetupMux(cfg *APIConfig) http.Handler {
 		api.Build().Delete().Budget().Category(),
 		mdAuth(mdClear(MANAGER, categoryHandler.HandleDeleteCategory)),
 	)
-	// Payees
+	// PAYEES
 	// Payee layers
 	payeeRepo := repository.NewPGPayeeRepository(cfg.Pool)
 	payeeService := service.NewPayeeService(payeeRepo)
@@ -195,34 +195,38 @@ func SetupMux(cfg *APIConfig) http.Handler {
 		api.Build().Delete().Budget().Payee(),
 		mdAuth(mdClear(CONTRIBUTOR, payeeHandler.HandleDeletePayee)),
 	)
-	// Accounts
+	// ACCOUNTS
+	// Account layers
+	accountRepo := repository.NewPGAccountRepository(cfg.Pool)
+	accountService := service.NewAccountService(accountRepo)
+	accountHandler := handler.NewAccountHandler(accountService)
 	r.Handle(
 		api.Build().Post().Budget().Account().Col(),
-		mdAuth(mdClear(CONTRIBUTOR, cfg.handleAddAccount)),
+		mdAuth(mdClear(CONTRIBUTOR, accountHandler.HandleCreateAccount)),
 	)
 	r.Handle(
 		api.Build().Get().Budget().Account().Col(),
-		mdAuth(mdClear(VIEWER, cfg.handleGetAccounts)),
+		mdAuth(mdClear(VIEWER, accountHandler.HandleGetAccounts)),
 	)
 	r.Handle(
 		api.Build().Get().Budget().Account(),
-		mdAuth(mdClear(VIEWER, cfg.handleGetAccount)),
+		mdAuth(mdClear(VIEWER, accountHandler.HandleGetAccount)),
 	)
 	r.Handle(
 		api.Build().Get().Budget().Account().Add("capital"),
-		mdAuth(mdClear(VIEWER, cfg.handleGetBudgetAccountCapital)),
+		mdAuth(mdClear(VIEWER, accountHandler.HandleGetAccountCapital)),
 	)
 	r.Handle(
 		api.Build().Put().Budget().Account(),
-		mdAuth(mdClear(MANAGER, cfg.handleUpdateAccount)),
+		mdAuth(mdClear(MANAGER, accountHandler.HandleUpdateAccount)),
 	)
 	r.Handle(
 		api.Build().Patch().Budget().Account(),
-		mdAuth(mdClear(MANAGER, cfg.handleRestoreAccount)),
+		mdAuth(mdClear(MANAGER, accountHandler.HandleRestoreAccount)),
 	)
 	r.Handle(
 		api.Build().Delete().Budget().Account(),
-		mdAuth(mdClear(MANAGER, cfg.handleDeleteAccount)),
+		mdAuth(mdClear(MANAGER, accountHandler.HandleDeleteAccount)),
 	)
 	// Transactions
 	r.Handle(
