@@ -31,7 +31,7 @@ func (cfg *APIConfig) handleAddAccount(w http.ResponseWriter, r *http.Request) {
 
 	pathBudgetID := getContextKeyValueAsUUID(r.Context(), "budget_id")
 
-	dbAccount, err := cfg.db.AddAccount(r.Context(), db.AddAccountParams{
+	dbAccount, err := cfg.db.CreateAccount(r.Context(), db.CreateAccountParams{
 		BudgetID:    pathBudgetID,
 		AccountType: rqPayload.AccountType,
 		Name:        rqPayload.Name,
@@ -59,7 +59,7 @@ func (cfg *APIConfig) handleAddAccount(w http.ResponseWriter, r *http.Request) {
 
 func (cfg *APIConfig) handleGetAccounts(w http.ResponseWriter, r *http.Request) {
 	pathBudgetID := getContextKeyValueAsUUID(r.Context(), "budget_id")
-	dbAccounts, err := cfg.db.GetAccountsFromBudget(r.Context(), pathBudgetID)
+	dbAccounts, err := cfg.db.GetBudgetAccounts(r.Context(), pathBudgetID)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "could not retrieve budget accounts", err)
 		return

@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 )
 
-const addAccount = `-- name: AddAccount :one
+const createAccount = `-- name: CreateAccount :one
 INSERT INTO accounts (id, created_at, updated_at, budget_id, account_type, name, notes, is_deleted)
 VALUES (
     gen_random_uuid(),
@@ -27,15 +27,15 @@ VALUES (
 RETURNING id, created_at, updated_at, budget_id, account_type, name, notes, is_deleted
 `
 
-type AddAccountParams struct {
+type CreateAccountParams struct {
 	BudgetID    uuid.UUID
 	AccountType string
 	Name        string
 	Notes       string
 }
 
-func (q *Queries) AddAccount(ctx context.Context, arg AddAccountParams) (Account, error) {
-	row := q.db.QueryRow(ctx, addAccount,
+func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (Account, error) {
+	row := q.db.QueryRow(ctx, createAccount,
 		arg.BudgetID,
 		arg.AccountType,
 		arg.Name,
@@ -100,14 +100,33 @@ func (q *Queries) GetAccountByID(ctx context.Context, id uuid.UUID) (Account, er
 	return i, err
 }
 
-const getAccountsFromBudget = `-- name: GetAccountsFromBudget :many
+const getBudgetAccountCapital = `-- name: GetBudgetAccountCapital :one
+SELECT CAST(COALESCE(SUM(td.total_amount), 0) AS BIGINT) AS total
+FROM transaction_details td
+JOIN transactions t ON td.id = t.id
+WHERE t.account_id = $1 AND DATE_TRUNC('month', t.transaction_date) <= $2::date
+`
+
+type GetBudgetAccountCapitalParams struct {
+	AccountID uuid.UUID
+	MonthID   time.Time
+}
+
+func (q *Queries) GetBudgetAccountCapital(ctx context.Context, arg GetBudgetAccountCapitalParams) (int64, error) {
+	row := q.db.QueryRow(ctx, getBudgetAccountCapital, arg.AccountID, arg.MonthID)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
+const getBudgetAccounts = `-- name: GetBudgetAccounts :many
 SELECT id, created_at, updated_at, budget_id, account_type, name, notes, is_deleted
 FROM accounts
 WHERE budget_id = $1
 `
 
-func (q *Queries) GetAccountsFromBudget(ctx context.Context, budgetID uuid.UUID) ([]Account, error) {
-	rows, err := q.db.Query(ctx, getAccountsFromBudget, budgetID)
+func (q *Queries) GetBudgetAccounts(ctx context.Context, budgetID uuid.UUID) ([]Account, error) {
+	rows, err := q.db.Query(ctx, getBudgetAccounts, budgetID)
 	if err != nil {
 		return nil, err
 	}
@@ -133,25 +152,6 @@ func (q *Queries) GetAccountsFromBudget(ctx context.Context, budgetID uuid.UUID)
 		return nil, err
 	}
 	return items, nil
-}
-
-const getBudgetAccountCapital = `-- name: GetBudgetAccountCapital :one
-SELECT CAST(COALESCE(SUM(td.total_amount), 0) AS BIGINT) AS total
-FROM transaction_details td
-JOIN transactions t ON td.id = t.id
-WHERE t.account_id = $1 AND DATE_TRUNC('month', t.transaction_date) <= $2::date
-`
-
-type GetBudgetAccountCapitalParams struct {
-	AccountID uuid.UUID
-	MonthID   time.Time
-}
-
-func (q *Queries) GetBudgetAccountCapital(ctx context.Context, arg GetBudgetAccountCapitalParams) (int64, error) {
-	row := q.db.QueryRow(ctx, getBudgetAccountCapital, arg.AccountID, arg.MonthID)
-	var total int64
-	err := row.Scan(&total)
-	return total, err
 }
 
 const restoreAccount = `-- name: RestoreAccount :exec

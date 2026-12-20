@@ -1,4 +1,4 @@
--- name: AddAccount :one
+-- name: CreateAccount :one
 INSERT INTO accounts (id, created_at, updated_at, budget_id, account_type, name, notes, is_deleted)
 VALUES (
     gen_random_uuid(),
@@ -12,7 +12,7 @@ VALUES (
 )
 RETURNING *;
 
--- name: GetAccountsFromBudget :many
+-- name: GetBudgetAccounts :many
 SELECT *
 FROM accounts
 WHERE budget_id = $1;

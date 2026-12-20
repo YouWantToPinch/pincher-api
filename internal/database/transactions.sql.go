@@ -162,8 +162,7 @@ type GetTransactionDetailsParams struct {
 // ensures that the zero-value UUIDs and timestamps
 // passed to the query are properly compared.
 func (q *Queries) GetTransactionDetails(ctx context.Context, arg GetTransactionDetailsParams) ([]TransactionDetail, error) {
-	rows, err := q.db.Query(
-		ctx, getTransactionDetails,
+	rows, err := q.db.Query(ctx, getTransactionDetails,
 		arg.BudgetID,
 		arg.AccountID,
 		arg.PayeeID,
@@ -268,8 +267,7 @@ type GetTransactionsParams struct {
 }
 
 func (q *Queries) GetTransactions(ctx context.Context, arg GetTransactionsParams) ([]Transaction, error) {
-	rows, err := q.db.Query(
-		ctx, getTransactions,
+	rows, err := q.db.Query(ctx, getTransactions,
 		arg.BudgetID,
 		arg.AccountID,
 		arg.PayeeID,
@@ -361,8 +359,7 @@ type LogTransactionParams struct {
 }
 
 func (q *Queries) LogTransaction(ctx context.Context, arg LogTransactionParams) (Transaction, error) {
-	row := q.db.QueryRow(
-		ctx, logTransaction,
+	row := q.db.QueryRow(ctx, logTransaction,
 		arg.BudgetID,
 		arg.LoggerID,
 		arg.AccountID,
@@ -460,8 +457,7 @@ type UpdateTransactionParams struct {
 }
 
 func (q *Queries) UpdateTransaction(ctx context.Context, arg UpdateTransactionParams) error {
-	_, err := q.db.Exec(
-		ctx, updateTransaction,
+	_, err := q.db.Exec(ctx, updateTransaction,
 		arg.AccountID,
 		arg.TransactionType,
 		arg.TransactionDate,
