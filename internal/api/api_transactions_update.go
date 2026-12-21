@@ -21,7 +21,7 @@ func (cfg *APIConfig) handleUpdateTransaction(w http.ResponseWriter, r *http.Req
 		return
 	}
 	// Non-transfer TXNs may not be updated as transfer TXNs, and vice versa
-	if validatedTxn.isTransfer != checkIsTransfer(dbTxnDetails.TransactionType) {
+	if tType, ok := parseTxnType(dbTxnDetails.TransactionType); !ok || validatedTxn.isTransfer != tType.IsTransfer() {
 		respondWithError(w, http.StatusBadRequest, "cannot change transfer txn to non-transfer txn, nor vice-versa", nil)
 		return
 	}
@@ -45,7 +45,7 @@ func (cfg *APIConfig) handleUpdateTransaction(w http.ResponseWriter, r *http.Req
 		if msg, err := pgxUpdateTxn(q, r.Context(), db.UpdateTransactionParams{
 			TransactionID:   pathTransactionID,
 			AccountID:       validatedTxn.accountID,
-			TransactionType: validatedTxn.txnType,
+			TransactionType: string(validatedTxn.txnType),
 			TransactionDate: validatedTxn.txnDate,
 			PayeeID:         validatedTxn.payeeID,
 			Notes:           validatedTxn.notes,
@@ -67,7 +67,7 @@ func (cfg *APIConfig) handleUpdateTransaction(w http.ResponseWriter, r *http.Req
 			if msg, err := pgxUpdateTxn(q, r.Context(), db.UpdateTransactionParams{
 				TransactionID:   linkedTxn.ID,
 				AccountID:       linkedTxn.AccountID,
-				TransactionType: invertTransferType(validatedTxn.txnType),
+				TransactionType: string(validatedTxn.txnType.Invert()),
 				TransactionDate: validatedTxn.txnDate,
 				PayeeID:         validatedTxn.payeeID,
 				Notes:           validatedTxn.notes,

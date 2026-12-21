@@ -33,7 +33,7 @@ type validatedTxnPayload struct {
 	accountID         uuid.UUID
 	transferAccountID uuid.UUID
 	payeeID           uuid.UUID
-	txnType           string
+	txnType           TxnType
 	txnDate           time.Time
 	isTransfer        bool
 	amounts           AmountMapping
@@ -95,7 +95,7 @@ func (cfg *APIConfig) handleLogTransaction(w http.ResponseWriter, r *http.Reques
 			BudgetID:        pathBudgetID,
 			LoggerID:        validatedUserID,
 			AccountID:       validatedTxn.accountID,
-			TransactionType: validatedTxn.txnType,
+			TransactionType: string(validatedTxn.txnType),
 			TransactionDate: validatedTxn.txnDate,
 			PayeeID:         validatedTxn.payeeID,
 			Notes:           validatedTxn.notes,
@@ -115,7 +115,7 @@ func (cfg *APIConfig) handleLogTransaction(w http.ResponseWriter, r *http.Reques
 				BudgetID:        pathBudgetID,
 				LoggerID:        validatedUserID,
 				AccountID:       validatedTxn.transferAccountID,
-				TransactionType: invertTransferType(validatedTxn.txnType),
+				TransactionType: string(validatedTxn.txnType.Invert()),
 				TransactionDate: validatedTxn.txnDate,
 				PayeeID:         validatedTxn.payeeID,
 				Notes:           validatedTxn.notes,
@@ -130,7 +130,7 @@ func (cfg *APIConfig) handleLogTransaction(w http.ResponseWriter, r *http.Reques
 				return
 			}
 			// link transfer transactions
-			toPtr, fromPtr, err := getOrderedTransferIDs(newTxn, transferTxn)
+			toPtr, fromPtr, err := sortTxnsByTransferType(newTxn, transferTxn)
 			if err != nil {
 				respondWithError(w, http.StatusInternalServerError, "could not link transfer transactions", err)
 				return

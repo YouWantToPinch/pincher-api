@@ -37,7 +37,7 @@ func (cfg *APIConfig) handleDeleteTransaction(w http.ResponseWriter, r *http.Req
 			respondWithError(w, http.StatusInternalServerError, "could not delete transaction", err)
 			return
 		}
-		if checkIsTransfer(dbTransaction.TransactionType) {
+		if tType, ok := parseTxnType(dbTransaction.TransactionType); ok && tType.IsTransfer() {
 			linkedTxn, err := cfg.db.GetLinkedTransaction(r.Context(), pathTransactionID)
 			if err != nil {
 				respondWithError(w, http.StatusInternalServerError, "could not get corresponding transfer transaction to delete", err)

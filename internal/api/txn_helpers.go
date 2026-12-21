@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -26,7 +27,7 @@ func validateTxnInput(rqPayload *UpsertTransactionRqSchema) (*validatedTxnPayloa
 	validatedTxn.isTransfer = (rqPayload.TransferAccountName != "")
 	validatedTxn.txnType = "NONE"
 
-	setTxnType := func(ptr *string, val string) error {
+	setTxnType := func(ptr *TxnType, val TxnType) error {
 		switch *ptr {
 		case "NONE":
 			*ptr = val
@@ -46,15 +47,15 @@ func validateTxnInput(rqPayload *UpsertTransactionRqSchema) (*validatedTxnPayloa
 		switch {
 		case v > 0:
 			if validatedTxn.isTransfer {
-				err = setTxnType(&validatedTxn.txnType, "TRANSFER_TO")
+				err = setTxnType(&validatedTxn.txnType, TxnTypeTransferTo)
 			} else {
-				err = setTxnType(&validatedTxn.txnType, "DEPOSIT")
+				err = setTxnType(&validatedTxn.txnType, TxnTypeDeposit)
 			}
 		case v < 0:
 			if validatedTxn.isTransfer {
-				err = setTxnType(&validatedTxn.txnType, "TRANSFER_FROM")
+				err = setTxnType(&validatedTxn.txnType, TxnTypeTransferFrom)
 			} else {
-				err = setTxnType(&validatedTxn.txnType, "WITHDRAWAL")
+				err = setTxnType(&validatedTxn.txnType, TxnTypeWithdrawal)
 			}
 		default:
 			delete(validatedTxn.amounts, k)
@@ -70,10 +71,6 @@ func validateTxnInput(rqPayload *UpsertTransactionRqSchema) (*validatedTxnPayloa
 	}
 	validatedTxn.notes = rqPayload.Notes
 	return validatedTxn, nil
-}
-
-func checkIsTransfer(txnType string) bool {
-	return txnType == "TRANSFER_TO" || txnType == "TRANSFER_FROM"
 }
 
 // AmountMapping represents some count assigned to a label.
@@ -99,29 +96,75 @@ func (m AmountMapping) Invert() AmountMapping {
 	return inverted
 }
 
-// invertTransferType returns the counterpart of a given transfer type.
-// If the type is NOT a transfer type, it is returned without changes.
-func invertTransferType(s string) string {
-	if checkIsTransfer(s) {
-		if s == "TRANSFER_TO" {
-			return "TRANSFER_FROM"
-		}
-		return "TRANSFER_TO"
+// TxnType is one of four valid strings used to represent
+// the classification of a transaction's purpose.
+type TxnType string
+
+const (
+	TxnTypeNone         TxnType = "NONE"
+	TxnTypeTransferTo   TxnType = "TRANSFER_TO"
+	TxnTypeTransferFrom TxnType = "TRANSFER_FROM"
+	TxnTypeWithdrawal   TxnType = "WITHDRAWAL"
+	TxnTypeDeposit      TxnType = "DEPOSIT"
+)
+
+// parseTxnType interprets a transaction type from the given
+// string, or "NONE" if the type cannot be interpreted as a
+// transfer.
+func parseTxnType(s string) (TxnType, bool) {
+	tType := TxnType(s)
+	switch tType {
+	case TxnTypeTransferTo, TxnTypeTransferFrom, TxnTypeWithdrawal, TxnTypeDeposit:
+		return tType, true
+	case TxnTypeNone:
+		// NONE is an invalid transaction type.
+		fallthrough
+	default:
+		return TxnTypeNone, false
 	}
-	return s
 }
 
-// getTransferIDs returns two given LogTransactionRow pointers in 'to, from' order,
+// IsTransfer reports whether or not his transaction type is part of
+// a transfer transaction.
+func (t TxnType) IsTransfer() bool {
+	switch t {
+	case TxnTypeTransferTo, TxnTypeTransferFrom:
+		return true
+	default:
+		return false
+	}
+}
+
+// Invert returns the inverse value of this transaction type. For example,
+// "TRANSFER_TO" becomes "TRANSFER_FROM", and vice versa. Any other value
+// is returned as-is.
+func (t TxnType) Invert() TxnType {
+	if t.IsTransfer() {
+		if t == TxnTypeTransferTo {
+			return TxnTypeTransferFrom
+		}
+		return TxnTypeTransferTo
+	}
+	return t
+}
+
+// sortTxnsByTransferType returns two given LogTransactionRow pointers in 'to, from' order,
 // according to their underlying TransactionType fields.
 // If the type of either is NOT a transfer, an error is returned.
-func getOrderedTransferIDs(t1, t2 *db.Transaction) (toTxn *db.Transaction, fromTxn *db.Transaction, err error) {
-	if !checkIsTransfer(t1.TransactionType) || !checkIsTransfer(t2.TransactionType) {
-		return nil, nil, fmt.Errorf("one or more txns given is not a transfer type")
+func sortTxnsByTransferType(t1, t2 *db.Transaction) (toTxn *db.Transaction, fromTxn *db.Transaction, err error) {
+	notTransferErr := errors.New("one or more txns given is not a transfer type")
+	t1Type, ok := parseTxnType(t1.TransactionType)
+	if ok && !t1Type.IsTransfer() {
+		return nil, nil, notTransferErr
 	}
+	if t2Type, ok := parseTxnType(t2.TransactionType); ok && !t2Type.IsTransfer() {
+		return nil, nil, notTransferErr
+	}
+
 	if t1.TransactionType == t2.TransactionType {
 		return nil, nil, fmt.Errorf("txn types given do not correspond")
 	}
-	if (*t1).TransactionType == "TRANSFER_FROM" {
+	if t1Type == TxnTypeTransferFrom {
 		return t2, t1, nil
 	} else {
 		return t1, t2, nil
@@ -131,12 +174,13 @@ func getOrderedTransferIDs(t1, t2 *db.Transaction) (toTxn *db.Transaction, fromT
 // pgxUpdateTxn performs an update on a transaction given the parameters,
 // including deletion of existing splits and re-insertion of new ones, if necessary.
 func pgxUpdateTxn(q *db.Queries, ctx context.Context, params db.UpdateTransactionParams, splits AmountMapping) (errMsg string, err error) {
-	if checkIsTransfer(params.TransactionType) {
+	txnType, ok := parseTxnType(params.TransactionType)
+	if ok && txnType.IsTransfer() {
 		amount := splits.Total()
 		slog.Debug("TRANSFER TXN", slog.Int64("amount", amount))
 	}
 	chooseErrMsg := func(onTransferFail, onOther string) string {
-		if checkIsTransfer(params.TransactionType) {
+		if txnType.IsTransfer() {
 			return onTransferFail
 		}
 		return onOther
@@ -171,12 +215,13 @@ func pgxUpdateTxn(q *db.Queries, ctx context.Context, params db.UpdateTransactio
 // pgxLogTxn performs an insert on the transasction table given the parameters,
 // and inserts the relevant transaction splits as well.
 func pgxLogTxn(q *db.Queries, ctx context.Context, params db.LogTransactionParams, splits AmountMapping) (txn *db.Transaction, errMsg string, err error) {
-	if checkIsTransfer(params.TransactionType) {
+	txnType, ok := parseTxnType(params.TransactionType)
+	if ok && txnType.IsTransfer() {
 		amount := splits.Total()
 		slog.Debug("TRANSFER TXN", slog.Int64("amount", amount))
 	}
 	chooseErrMsg := func(onTransferFail, onOther string) string {
-		if checkIsTransfer(params.TransactionType) {
+		if txnType.IsTransfer() {
 			return onTransferFail
 		}
 		return onOther

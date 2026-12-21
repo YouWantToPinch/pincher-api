@@ -1,110 +1,133 @@
 package api
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
 	db "github.com/YouWantToPinch/pincher-api/internal/database"
 )
 
-func TestCheckIsTransfer(t *testing.T) {
-	tests := []struct {
-		name   string
-		input  string
-		expect bool
-	}{
-		{
-			name:   "Is Transfer: TRANSFER_TO",
-			input:  "TRANSFER_TO",
-			expect: true,
-		},
-		{
-			name:   "Is Transfer: TRANSFER_FROM",
-			input:  "TRANSFER_FROM",
-			expect: true,
-		},
-		{
-			name:   "Not Transfer: TRANSFER",
-			input:  "TRANSFER",
-			expect: false,
-		},
-	}
+func Test_TxnType(t *testing.T) {
+	t.Run("IsTransfer method", func(t *testing.T) {
+		tests := []struct {
+			name   string
+			input  TxnType
+			expect bool
+		}{
+			{
+				name:   "Is Transfer: TRANSFER_TO",
+				input:  TxnTypeTransferTo,
+				expect: true,
+			},
+			{
+				name:   "Is Transfer: TRANSFER_FROM",
+				input:  TxnTypeTransferFrom,
+				expect: true,
+			},
+			{
+				name:   "Not Transfer: TRANSFER",
+				input:  "TRANSFER",
+				expect: false,
+			},
+			{
+				name:   "Not Transfer: WITHDRAWAL",
+				input:  TxnTypeWithdrawal,
+				expect: false,
+			},
+			{
+				name:   "Not Transfer: DEPOSIT",
+				input:  TxnTypeDeposit,
+				expect: false,
+			},
+			{
+				name:   "Not Transfer: NONE",
+				input:  TxnTypeNone,
+				expect: false,
+			},
+			{
+				name:   "Not Transfer: UNKNOWN",
+				input:  "UNKNOWN",
+				expect: false,
+			},
+		}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			actual := checkIsTransfer(tt.input)
-			if actual != tt.expect {
-				t.Errorf("want: %v | actual: %v", tt.expect, actual)
-			}
-		})
-	}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				actual := tt.input.IsTransfer()
+				if actual != tt.expect {
+					t.Errorf("want: %v | actual: %v", tt.expect, actual)
+				}
+			})
+		}
+	})
+
+	t.Run("Invert method", func(t *testing.T) {
+		tests := []struct {
+			name   string
+			input  TxnType
+			expect TxnType
+		}{
+			{
+				name:   fmt.Sprintf("%s -> %s", TxnTypeTransferTo, TxnTypeTransferFrom),
+				input:  TxnTypeTransferTo,
+				expect: TxnTypeTransferFrom,
+			},
+			{
+				name:   fmt.Sprintf("%s -> %s", TxnTypeTransferFrom, TxnTypeTransferTo),
+				input:  TxnTypeTransferFrom,
+				expect: TxnTypeTransferTo,
+			},
+			{
+				name:   fmt.Sprintf("%s; return input unchanged", TxnTypeWithdrawal),
+				input:  TxnTypeDeposit,
+				expect: TxnTypeDeposit,
+			},
+			{
+				name:   fmt.Sprintf("%s; return input unchanged", TxnTypeWithdrawal),
+				input:  TxnTypeWithdrawal,
+				expect: TxnTypeWithdrawal,
+			},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				actual := tt.input.Invert()
+				if actual != tt.expect {
+					t.Errorf("want: %v | actual: %v", tt.expect, actual)
+				}
+			})
+		}
+	})
 }
 
-func TestInvertTransferType(t *testing.T) {
-	tests := []struct {
-		name   string
-		input  string
-		expect string
-	}{
-		{
-			name:   "TRANSFER_TO -> TRANSFER_FROM",
-			input:  "TRANSFER_TO",
-			expect: "TRANSFER_FROM",
-		},
-		{
-			name:   "TRANSFER_FROM -> TRANSFER_TO",
-			input:  "TRANSFER_FROM",
-			expect: "TRANSFER_TO",
-		},
-		{
-			name:   "Deposit; return input unchanged",
-			input:  "DEPOSIT",
-			expect: "DEPOSIT",
-		},
-		{
-			name:   "Withdrawal; return input unchanged",
-			input:  "WITHDRAWAL",
-			expect: "WITHDRAWAL",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			actual := invertTransferType(tt.input)
-			if actual != tt.expect {
-				t.Errorf("want: %v | actual: %v", tt.expect, actual)
-			}
-		})
-	}
-}
-
-func TestGetOrderedTransferIDs(t *testing.T) {
+func TestSortTxnsByTransferType(t *testing.T) {
 	// PREP: pointers for testing
 	fromTxnPtr := &db.Transaction{TransactionType: "TRANSFER_FROM"}
 	toTxnPtr := &db.Transaction{TransactionType: "TRANSFER_TO"}
 
 	t.Run("input 'to, from' returns identical", func(t *testing.T) {
-		toPtr, fromPtr, _ := getOrderedTransferIDs(toTxnPtr, fromTxnPtr)
+		toPtr, fromPtr, _ := sortTxnsByTransferType(toTxnPtr, fromTxnPtr)
 		if toPtr != toTxnPtr || fromPtr != fromTxnPtr {
 			t.Errorf("unexpected ptr order; want: 'to, from' | actual: 'from, to'")
 		}
 	})
 	t.Run("input 'from, to' returns swapped", func(t *testing.T) {
-		toPtr, fromPtr, _ := getOrderedTransferIDs(fromTxnPtr, toTxnPtr)
+		toPtr, fromPtr, _ := sortTxnsByTransferType(fromTxnPtr, toTxnPtr)
 		if toPtr != toTxnPtr || fromPtr != fromTxnPtr {
 			t.Errorf("unexpected ptr order; want: 'to, from' | actual: 'from, to'")
 		}
 	})
 	t.Run("input 'to, non-transfer' returns error", func(t *testing.T) {
 		nonTransferTxnPtr := &db.Transaction{TransactionType: "DEPOSIT"}
-		_, _, err := getOrderedTransferIDs(toTxnPtr, nonTransferTxnPtr)
+		_, _, err := sortTxnsByTransferType(toTxnPtr, nonTransferTxnPtr)
 		if err == nil {
 			t.Errorf("expected error, but got none")
 		}
 	})
 	t.Run("input 'to, to-transfer' returns error", func(t *testing.T) {
 		otherToTxnPtr := &db.Transaction{TransactionType: "TRANSFER_TO"}
-		_, _, err := getOrderedTransferIDs(toTxnPtr, otherToTxnPtr)
+		_, _, err := sortTxnsByTransferType(toTxnPtr, otherToTxnPtr)
 		if err == nil {
 			t.Errorf("expected error, but got none")
 		}
@@ -206,7 +229,7 @@ func TestValidateTXN(t *testing.T) {
 		name             string
 		mockPayload      *UpsertTransactionRqSchema
 		expectDate       time.Time
-		expectType       string
+		expectType       TxnType
 		expectAmounts    int
 		expectIsTransfer bool
 		expectedVal      bool
@@ -222,7 +245,7 @@ func TestValidateTXN(t *testing.T) {
 				},
 			},
 			expectAmounts:    1,
-			expectType:       "TRANSFER_FROM",
+			expectType:       TxnTypeTransferFrom,
 			expectDate:       time.Date(2025, 9, 15, 0, 0, 0, 0, time.UTC),
 			expectIsTransfer: true,
 			wantErr:          false,
@@ -237,7 +260,7 @@ func TestValidateTXN(t *testing.T) {
 				},
 			},
 			expectAmounts:    1,
-			expectType:       "TRANSFER_TO",
+			expectType:       TxnTypeTransferTo,
 			expectDate:       time.Date(2025, 9, 15, 0, 0, 0, 0, time.UTC),
 			expectIsTransfer: true,
 			wantErr:          false,
@@ -251,7 +274,7 @@ func TestValidateTXN(t *testing.T) {
 				},
 			},
 			expectAmounts:    1,
-			expectType:       "WITHDRAWAL",
+			expectType:       TxnTypeWithdrawal,
 			expectDate:       time.Date(2025, 9, 15, 0, 0, 0, 0, time.UTC),
 			expectIsTransfer: false,
 			wantErr:          false,
@@ -265,7 +288,7 @@ func TestValidateTXN(t *testing.T) {
 				},
 			},
 			expectAmounts:    1,
-			expectType:       "DEPOSIT",
+			expectType:       TxnTypeDeposit,
 			expectDate:       time.Date(2025, 9, 15, 0, 0, 0, 0, time.UTC),
 			expectIsTransfer: false,
 			wantErr:          false,
@@ -280,7 +303,7 @@ func TestValidateTXN(t *testing.T) {
 				},
 			},
 			expectAmounts:    1,
-			expectType:       "WITHDRAWAL",
+			expectType:       TxnTypeWithdrawal,
 			expectDate:       time.Date(2025, 9, 15, 0, 0, 0, 0, time.UTC),
 			expectIsTransfer: false,
 			wantErr:          false,
@@ -294,7 +317,7 @@ func TestValidateTXN(t *testing.T) {
 				},
 			},
 			expectAmounts:    0,
-			expectType:       "NONE",
+			expectType:       TxnTypeNone,
 			expectDate:       time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC),
 			expectIsTransfer: false,
 			wantErr:          true,
@@ -305,7 +328,7 @@ func TestValidateTXN(t *testing.T) {
 				TransactionDate: "2025-09-15",
 			},
 			expectAmounts:    0,
-			expectType:       "NONE",
+			expectType:       TxnTypeNone,
 			expectDate:       time.Date(2025, 9, 15, 0, 0, 0, 0, time.UTC),
 			expectIsTransfer: false,
 			wantErr:          true,
@@ -319,7 +342,7 @@ func TestValidateTXN(t *testing.T) {
 				},
 			},
 			expectAmounts:    0,
-			expectType:       "NONE",
+			expectType:       TxnTypeNone,
 			expectDate:       time.Date(2025, 9, 15, 0, 0, 0, 0, time.UTC),
 			expectIsTransfer: false,
 			wantErr:          true,
@@ -334,7 +357,7 @@ func TestValidateTXN(t *testing.T) {
 				},
 			},
 			expectAmounts:    0,
-			expectType:       "NONE",
+			expectType:       TxnTypeNone,
 			expectDate:       time.Date(2025, 9, 15, 0, 0, 0, 0, time.UTC),
 			expectIsTransfer: false,
 			wantErr:          true,
