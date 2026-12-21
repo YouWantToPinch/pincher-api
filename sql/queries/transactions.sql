@@ -120,7 +120,7 @@ SELECT *
 FROM transaction_details
 WHERE id = $1;
 
--- name: UpdateTransaction :exec
+-- name: UpdateTransaction :one
 UPDATE transactions t
 SET
   updated_at = NOW(),
@@ -130,7 +130,8 @@ SET
   payee_id = @payee_id,
   notes = @notes,
   cleared = @cleared
-WHERE t.id = @transaction_id;
+WHERE t.id = @transaction_id
+RETURNING *;
 
 -- name: DeleteTransactionSplits :exec
   DELETE FROM transaction_splits

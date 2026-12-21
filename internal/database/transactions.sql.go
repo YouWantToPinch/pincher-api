@@ -433,7 +433,7 @@ func (q *Queries) LogTransactionSplits(ctx context.Context, arg LogTransactionSp
 	return items, nil
 }
 
-const updateTransaction = `-- name: UpdateTransaction :exec
+const updateTransaction = `-- name: UpdateTransaction :one
 UPDATE transactions t
 SET
   updated_at = NOW(),
@@ -444,6 +444,7 @@ SET
   notes = $5,
   cleared = $6
 WHERE t.id = $7
+RETURNING id, created_at, updated_at, budget_id, logger_id, account_id, transaction_type, transaction_date, payee_id, notes, cleared
 `
 
 type UpdateTransactionParams struct {
@@ -456,8 +457,8 @@ type UpdateTransactionParams struct {
 	TransactionID   uuid.UUID
 }
 
-func (q *Queries) UpdateTransaction(ctx context.Context, arg UpdateTransactionParams) error {
-	_, err := q.db.Exec(ctx, updateTransaction,
+func (q *Queries) UpdateTransaction(ctx context.Context, arg UpdateTransactionParams) (Transaction, error) {
+	row := q.db.QueryRow(ctx, updateTransaction,
 		arg.AccountID,
 		arg.TransactionType,
 		arg.TransactionDate,
@@ -466,5 +467,19 @@ func (q *Queries) UpdateTransaction(ctx context.Context, arg UpdateTransactionPa
 		arg.Cleared,
 		arg.TransactionID,
 	)
-	return err
+	var i Transaction
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.BudgetID,
+		&i.LoggerID,
+		&i.AccountID,
+		&i.TransactionType,
+		&i.TransactionDate,
+		&i.PayeeID,
+		&i.Notes,
+		&i.Cleared,
+	)
+	return i, err
 }

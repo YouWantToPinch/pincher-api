@@ -136,7 +136,7 @@ func pgxUpdateTxn(q *db.Queries, ctx context.Context, params db.UpdateTransactio
 		}
 		return onOther
 	}
-	if err = q.UpdateTransaction(ctx, params); err != nil {
+	if _, err = q.UpdateTransaction(ctx, params); err != nil {
 		return chooseErrMsg("could not update corresponding transfer transaction",
 			"could not update transaction"), nil
 	}
