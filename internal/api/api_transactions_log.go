@@ -36,7 +36,7 @@ type validatedTxnPayload struct {
 	txnType           string
 	txnDate           time.Time
 	isTransfer        bool
-	amounts           map[string]int64
+	amounts           AmountMapping
 	notes             string
 	cleared           bool
 }
@@ -120,7 +120,7 @@ func (cfg *APIConfig) handleLogTransaction(w http.ResponseWriter, r *http.Reques
 				PayeeID:         validatedTxn.payeeID,
 				Notes:           validatedTxn.notes,
 				Cleared:         validatedTxn.cleared,
-			}, invertAmountsMap(validatedTxn.amounts))
+			}, validatedTxn.amounts.Invert())
 			if err != nil {
 				errMsgPrefix := "could not log transaction"
 				if validatedTxn.isTransfer {

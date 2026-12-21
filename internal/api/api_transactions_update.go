@@ -37,9 +37,9 @@ func (cfg *APIConfig) handleUpdateTransaction(w http.ResponseWriter, r *http.Req
 
 		q := cfg.db.WithTx(tx)
 
-		splits := map[string]int64{}
+		splits := AmountMapping{}
 		// if amount values did not change, splits may remain untouched
-		if dbTxnDetails.TotalAmount != totalFromAmountsMap(validatedTxn.amounts) {
+		if dbTxnDetails.TotalAmount != validatedTxn.amounts.Total() {
 			splits = validatedTxn.amounts
 		}
 		if msg, err := pgxUpdateTxn(q, r.Context(), db.UpdateTransactionParams{
@@ -72,7 +72,7 @@ func (cfg *APIConfig) handleUpdateTransaction(w http.ResponseWriter, r *http.Req
 				PayeeID:         validatedTxn.payeeID,
 				Notes:           validatedTxn.notes,
 				Cleared:         linkedTxn.Cleared,
-			}, invertAmountsMap(splits)); err != nil {
+			}, splits.Invert()); err != nil {
 				respondWithError(w, http.StatusConflict, "could not update corresponding transfer transaction: "+msg, err)
 				return
 			}

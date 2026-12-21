@@ -76,22 +76,27 @@ func checkIsTransfer(txnType string) bool {
 	return txnType == "TRANSFER_TO" || txnType == "TRANSFER_FROM"
 }
 
-// invertAmountsMap takes a map of strings to int64s,
-// and returns an identical map with the int64 values multiplied by -1.
-func invertAmountsMap(input map[string]int64) map[string]int64 {
-	inverted := make(map[string]int64)
-	for k, v := range input {
-		inverted[k] = -1 * v
-	}
-	return inverted
-}
+// AmountMapping represents some count assigned to a label.
+// It is used to match category names against monetary amounts.
+type AmountMapping map[string]int64
 
-func totalFromAmountsMap(input map[string]int64) int64 {
+// Total calculates and returns the combined amounts from this mapping.
+func (m AmountMapping) Total() int64 {
 	var total int64
-	for _, v := range input {
+	for _, v := range m {
 		total += v
 	}
 	return total
+}
+
+// Invert returns a copy of this mapping with each of its values
+// multiplied by -1.
+func (m AmountMapping) Invert() AmountMapping {
+	inverted := make(map[string]int64)
+	for k, v := range m {
+		inverted[k] = -1 * v
+	}
+	return inverted
 }
 
 // invertTransferType returns the counterpart of a given transfer type.
@@ -125,9 +130,9 @@ func getOrderedTransferIDs(t1, t2 *db.Transaction) (toTxn *db.Transaction, fromT
 
 // pgxUpdateTxn performs an update on a transaction given the parameters,
 // including deletion of existing splits and re-insertion of new ones, if necessary.
-func pgxUpdateTxn(q *db.Queries, ctx context.Context, params db.UpdateTransactionParams, splits map[string]int64) (errMsg string, err error) {
+func pgxUpdateTxn(q *db.Queries, ctx context.Context, params db.UpdateTransactionParams, splits AmountMapping) (errMsg string, err error) {
 	if checkIsTransfer(params.TransactionType) {
-		amount := totalFromAmountsMap(splits)
+		amount := splits.Total()
 		slog.Debug("TRANSFER TXN", slog.Int64("amount", amount))
 	}
 	chooseErrMsg := func(onTransferFail, onOther string) string {
@@ -165,9 +170,9 @@ func pgxUpdateTxn(q *db.Queries, ctx context.Context, params db.UpdateTransactio
 
 // pgxLogTxn performs an insert on the transasction table given the parameters,
 // and inserts the relevant transaction splits as well.
-func pgxLogTxn(q *db.Queries, ctx context.Context, params db.LogTransactionParams, splits map[string]int64) (txn *db.Transaction, errMsg string, err error) {
+func pgxLogTxn(q *db.Queries, ctx context.Context, params db.LogTransactionParams, splits AmountMapping) (txn *db.Transaction, errMsg string, err error) {
 	if checkIsTransfer(params.TransactionType) {
-		amount := totalFromAmountsMap(splits)
+		amount := splits.Total()
 		slog.Debug("TRANSFER TXN", slog.Int64("amount", amount))
 	}
 	chooseErrMsg := func(onTransferFail, onOther string) string {
