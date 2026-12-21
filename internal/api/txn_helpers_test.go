@@ -113,8 +113,9 @@ func TestInvertAmountsMap(t *testing.T) {
 			if len(tt.expect) != len(tt.input) {
 				t.Errorf("unexpected map length; want: %v | actual: %v", len(tt.input), len(tt.expect))
 			}
+			inverted := invertAmountsMap(tt.input)
 			for k, v := range tt.input {
-				if tt.expect[k] != -v {
+				if tt.expect[k] != inverted[k] {
 					t.Errorf("for key %v in expected map; want: %v | actual: %v", k, -v, tt.expect[k])
 				}
 			}
