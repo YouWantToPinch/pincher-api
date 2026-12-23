@@ -1,0 +1,51 @@
+package repository
+
+import (
+	"context"
+
+	"github.com/YouWantToPinch/pincher-api/internal/database"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type PGTxnRepository struct {
+	queries *database.Queries
+	Pool    *pgxpool.Pool // for running transactions
+}
+
+func NewPGTxnRepository(db *pgxpool.Pool) *PGTxnRepository {
+	return &PGTxnRepository{
+		queries: database.New(db),
+		Pool:    db,
+	}
+}
+
+func (r *PGTxnRepository) GetTransactionByID(ctx context.Context, id uuid.UUID) (database.Transaction, error) {
+	return r.queries.GetTransactionByID(ctx, id)
+}
+
+func (r *PGTxnRepository) GetLinkedTransaction(ctx context.Context, id uuid.UUID) (database.Transaction, error) {
+	return r.queries.GetLinkedTransaction(ctx, id)
+}
+
+func (r *PGTxnRepository) DeleteTransactions(ctx context.Context, ids []uuid.UUID) error {
+	tx, err := r.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	q := r.queries.WithTx(tx)
+
+	for _, id := range ids {
+		if err = q.DeleteTransaction(ctx, id); err != nil {
+			return err
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+
+	return nil
+}
