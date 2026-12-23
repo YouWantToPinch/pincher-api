@@ -42,68 +42,66 @@ VALUES (
 )
 RETURNING *;
 
--- HACK:
--- When it comes to nullable values, sqlc seems to have
--- a difficult time inferring any sort of nullability
--- on query parameters. This zero-value approach
--- ensures that the zero-value UUIDs and timestamps
--- passed to the query are properly compared.
-
 -- name: GetTransactionDetails :many
+WITH params AS (
+  SELECT
+    @budget_id::uuid AS budget_id,
+    sqlc.narg('account_id')::uuid AS account_id,
+    sqlc.narg('payee_id')::uuid AS payee_id,
+    sqlc.narg('category_id')::uuid AS category_id,
+    sqlc.narg('start_date')::date AS start_date,
+    sqlc.narg('end_date')::date AS end_date
+)
 SELECT td.*
 FROM transaction_details td
 JOIN transactions t ON td.id = t.id
+CROSS JOIN params p
 WHERE
-  budget_id = @budget_id::uuid
+  t.budget_id = p.budget_id
+  AND (p.account_id IS NULL OR t.account_id = p.account_id)
+  AND (p.payee_id IS NULL OR t.payee_id = p.payee_id)
   AND (
-    @account_id::uuid = '00000000-0000-0000-0000-000000000000'
-    OR t.account_id = @account_id::uuid
-    )
-  AND (
-    @payee_id::uuid = '00000000-0000-0000-0000-000000000000'
-    OR t.payee_id = @payee_id::uuid
-  )
-  AND (
-    @category_id::uuid = '00000000-0000-0000-0000-000000000000'
+    p.category_id IS NULL
     OR EXISTS (
       SELECT 1
       FROM transaction_splits ts
-      WHERE ts.transaction_id = t.id AND ts.category_id = @category_id::uuid
+      WHERE ts.transaction_id = t.id
+        AND ts.category_id = p.category_id
     )
   )
-  AND (
-    (@start_date::date = '0001-01-01' AND @end_date::date = '0001-01-01')
-    OR (t.transaction_date BETWEEN @start_date::date AND @end_date::date)
-  )
+  AND (p.start_date IS NULL OR t.transaction_date >= p.start_date)
+  AND (p.end_date IS NULL OR t.transaction_date <= p.end_date)
 ORDER BY t.transaction_date DESC;
 
 -- name: GetTransactions :many
+WITH params AS (
+  SELECT
+    @budget_id::uuid AS budget_id,
+    sqlc.narg('account_id')::uuid AS account_id,
+    sqlc.narg('payee_id')::uuid AS payee_id,
+    sqlc.narg('category_id')::uuid AS category_id,
+    sqlc.narg('start_date')::date AS start_date,
+    sqlc.narg('end_date')::date AS end_date
+)
 SELECT t.*
 FROM transactions t
+CROSS JOIN params p
 WHERE
-  budget_id = @budget_id::uuid
+  t.budget_id = p.budget_id
+  AND (p.account_id IS NULL OR t.account_id = p.account_id)
+  AND (p.payee_id IS NULL OR t.payee_id = p.payee_id)
   AND (
-    @account_id::uuid = '00000000-0000-0000-0000-000000000000'
-    OR t.account_id = @account_id::uuid
-    )
-  AND (
-    @payee_id::uuid = '00000000-0000-0000-0000-000000000000'
-    OR t.payee_id = @payee_id::uuid
-  )
-  AND (
-    @category_id::uuid = '00000000-0000-0000-0000-000000000000'
+    p.category_id IS NULL
     OR EXISTS (
       SELECT 1
       FROM transaction_splits ts
-      WHERE ts.transaction_id = t.id AND ts.category_id = @category_id::uuid
+      WHERE ts.transaction_id = t.id
+        AND ts.category_id = p.category_id
     )
   )
-  AND (
-    (@start_date::date = '0001-01-01' AND @end_date::date = '0001-01-01')
-    OR (t.transaction_date BETWEEN @start_date::date AND @end_date::date)
-  )
+  AND (p.start_date IS NULL OR t.transaction_date >= p.start_date)
+  AND (p.end_date IS NULL OR t.transaction_date <= p.end_date)
 ORDER BY t.transaction_date DESC;
-
 
 -- name: GetSplitsByTransactionID :many
 SELECT *

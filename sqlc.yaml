@@ -22,7 +22,23 @@ sql:
               import: "github.com/google/uuid"
               type: "UUID"
               pointer: true
+          - db_type: "pg_catalog.uuid"
+            nullable: false
+            go_type:
+              import: "github.com/google/uuid"
+              type: "UUID"
+          - db_type: "pg_catalog.uuid"
+            nullable: true
+            go_type:
+              import: "github.com/google/uuid"
+              type: "UUID"
+              pointer: true
           - db_type: "pg_catalog.timestamp"
+            nullable: false
+            go_type:
+              import: "time"
+              type: "Time"
+          - db_type: "date"
             nullable: false
             go_type:
               import: "time"
@@ -31,8 +47,16 @@ sql:
             nullable: true
             go_type:
               import: "time"
-              type: "*Time"
-          - db_type: "date"
+              type: "Time"
+              pointer: true
+          - db_type: "pg_catalog.date"
+            nullable: false
             go_type:
               import: "time"
               type: "Time"
+          - db_type: "pg_catalog.date"
+            nullable: true
+            go_type:
+              import: "time"
+              type: "Time"
+              pointer: true

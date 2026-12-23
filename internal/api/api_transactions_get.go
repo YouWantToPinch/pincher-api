@@ -133,7 +133,7 @@ func (cfg *APIConfig) handleGetTransactions(w http.ResponseWriter, r *http.Reque
 
 		q := cfg.db.WithTx(tx)
 
-		parsedAccountID := uuid.Nil
+		var parsedAccountID *uuid.UUID
 		if accountName != "" {
 			parsedAccountID, err = lookupResourceIDByName(r.Context(),
 				db.GetBudgetAccountIDByNameParams{
@@ -146,7 +146,7 @@ func (cfg *APIConfig) handleGetTransactions(w http.ResponseWriter, r *http.Reque
 			}
 		}
 
-		parsedCategoryID := uuid.Nil
+		var parsedCategoryID *uuid.UUID
 		if categoryName != "" {
 			parsedCategoryID, err = lookupResourceIDByName(r.Context(),
 				db.GetBudgetCategoryIDByNameParams{
@@ -159,7 +159,7 @@ func (cfg *APIConfig) handleGetTransactions(w http.ResponseWriter, r *http.Reque
 			}
 		}
 
-		parsedPayeeID := uuid.Nil
+		var parsedPayeeID *uuid.UUID
 		if payeeName != "" {
 			parsedPayeeID, err = lookupResourceIDByName(r.Context(),
 				db.GetBudgetPayeeIDByNameParams{

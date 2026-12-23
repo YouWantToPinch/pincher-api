@@ -38,8 +38,8 @@ func (cfg *APIConfig) handleCreateCategory(w http.ResponseWriter, r *http.Reques
 			respondWithError(w, http.StatusBadRequest, "could not get group id", err)
 			return
 		}
-		if groupID != uuid.Nil {
-			assignedGroupID = &groupID
+		if groupID != nil {
+			assignedGroupID = groupID
 		}
 	}
 
@@ -75,7 +75,7 @@ func (cfg *APIConfig) handleGetCategories(w http.ResponseWriter, r *http.Request
 	var err error
 
 	groupNameQuery := r.URL.Query().Get("group_name")
-	parsedGroupID := uuid.Nil
+	var parsedGroupID *uuid.UUID
 	if groupNameQuery != "" {
 		parsedGroupID, err = lookupResourceIDByName(r.Context(),
 			db.GetBudgetGroupIDByNameParams{
@@ -90,7 +90,7 @@ func (cfg *APIConfig) handleGetCategories(w http.ResponseWriter, r *http.Request
 
 	categories, err := cfg.db.GetCategories(r.Context(), db.GetCategoriesParams{
 		BudgetID: pathBudgetID,
-		GroupID:  parsedGroupID,
+		GroupID:  *parsedGroupID,
 	})
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "could not retrieve categories", err)
@@ -181,8 +181,8 @@ func (cfg *APIConfig) handleUpdateCategory(w http.ResponseWriter, r *http.Reques
 			respondWithError(w, http.StatusBadRequest, "could not get group id", err)
 			return
 		}
-		if groupID != uuid.Nil {
-			assignedGroupID = &groupID
+		if groupID != nil {
+			assignedGroupID = groupID
 		}
 	}
 
@@ -263,7 +263,7 @@ func (cfg *APIConfig) handleDeleteCategory(w http.ResponseWriter, r *http.Reques
 
 			err = q.ReassignTransactionCategories(r.Context(), db.ReassignTransactionCategoriesParams{
 				OldCategoryID: pathCategoryID,
-				NewCategoryID: categoryID,
+				NewCategoryID: *categoryID,
 			})
 			if err != nil {
 				respondWithError(w, http.StatusInternalServerError, "could not reassign category for transactions", err)
@@ -272,7 +272,7 @@ func (cfg *APIConfig) handleDeleteCategory(w http.ResponseWriter, r *http.Reques
 
 			err = q.ReassignAssignmentCategories(r.Context(), db.ReassignAssignmentCategoriesParams{
 				OldCategoryID: pathCategoryID,
-				NewCategoryID: categoryID,
+				NewCategoryID: *categoryID,
 			})
 			if err != nil {
 				respondWithError(w, http.StatusInternalServerError, "could not reassign category for assignments", err)

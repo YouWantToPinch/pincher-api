@@ -21,12 +21,12 @@ func decodePayload[T any](r *http.Request) (T, error) {
 	return v, err
 }
 
-func lookupResourceIDByName[T any](ctx context.Context, arg T, dbQuery func(context.Context, T) (uuid.UUID, error)) (uuid.UUID, error) {
+func lookupResourceIDByName[T any](ctx context.Context, arg T, dbQuery func(context.Context, T) (uuid.UUID, error)) (*uuid.UUID, error) {
 	id, err := dbQuery(ctx, arg)
 	if err != nil {
-		return uuid.Nil, err
+		return nil, err
 	}
-	return id, nil
+	return &id, nil
 }
 
 func makeStatusCodeMsg(code int) string {
@@ -125,29 +125,29 @@ func parseUUIDFromQuery(queryParam string, r *http.Request) (uuid.UUID, error) {
 }
 
 // Try to parse input query parameter; store time.Time{} into 'parse' on failure
-func parseDateFromQuery(queryParam string, r *http.Request) (time.Time, error) {
+func parseDateFromQuery(queryParam string, r *http.Request) (*time.Time, error) {
 	dateString := r.URL.Query().Get(queryParam)
 	parsedDate, err := parseDate(dateString)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("invalid query parameter value '%s': %w", queryParam, err)
+		return nil, fmt.Errorf("invalid query parameter value '%s': %w", queryParam, err)
 	}
 	return parsedDate, nil
 }
 
-func parseDateFromPath(pathParam string, r *http.Request) (time.Time, error) {
+func parseDateFromPath(pathParam string, r *http.Request) (*time.Time, error) {
 	dateString := r.PathValue(pathParam)
 	parsedDate, err := parseDate(dateString)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("invalid path parameter value '%s': %w", pathParam, err)
+		return nil, fmt.Errorf("invalid path parameter value '%s': %w", pathParam, err)
 	}
 	return parsedDate, nil
 }
 
 // Try to parse input dateString according to available time layouts.
 // Store time.Time{} into 'parse' on failure.
-func parseDate(dateString string) (time.Time, error) {
+func parseDate(dateString string) (*time.Time, error) {
 	if dateString == "" {
-		return time.Time{}, nil
+		return nil, nil
 	}
 
 	var parsedDate time.Time
@@ -160,9 +160,9 @@ func parseDate(dateString string) (time.Time, error) {
 	for _, layout := range timeLayouts {
 		parsedDate, err = time.Parse(layout, dateString)
 		if err == nil {
-			return parsedDate, nil
+			return &parsedDate, nil
 		}
 	}
 
-	return time.Time{}, fmt.Errorf("value '%s' could not be parsed as DATE", dateString)
+	return nil, fmt.Errorf("value '%s' could not be parsed as DATE", dateString)
 }

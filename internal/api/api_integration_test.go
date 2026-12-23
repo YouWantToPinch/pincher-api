@@ -484,8 +484,8 @@ func Test_BuildOrgLogTransaction(t *testing.T) {
 	c.Request(c.LogTransaction(jwt3, budgetID, "Employee Business Credit Account", "", dateSeptember, "Smash & Dash", "Yeah, I got a drink in the convenience store too; sue me. Take it out of my bonus or whatever.", true, map[string]int64{category1Name: -400}), http.StatusCreated)
 
 	// user4 VIEWER: Works for accounting; reading transactions from employees.
-	c.Request(c.GetTransactions(jwt4, budgetID, account2, "", "", "", ""), http.StatusOK)
-	c.Request(c.GetTransactions(jwt4, budgetID, "", "", payee1ID, "", ""), http.StatusOK)
+	c.Request(c.GetTransactions(jwt4, budgetID, &account2, nil, nil, nil, nil), http.StatusOK)
+	c.Request(c.GetTransactions(jwt4, budgetID, nil, nil, &payee1ID, nil, nil), http.StatusOK)
 	txnQuery, _ := c.GetJSONField("data")
 	assert.Len(t, txnQuery.([]any), 2)
 }

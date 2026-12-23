@@ -133,20 +133,19 @@ func (cfg *APIConfig) handleGetBudgetAccountCapital(w http.ResponseWriter, r *ht
 		return
 	}
 
-	var parsedMaxMonth time.Time
+	now := time.Now()
+	parsedMaxMonth := &now
 	if r.URL.Query().Has("month_id") {
 		parsedMaxMonth, err = parseDateFromQuery("month_id", r)
 		if err != nil {
 			respondWithError(w, http.StatusBadRequest, "", err)
 			return
 		}
-	} else {
-		parsedMaxMonth = time.Now()
 	}
 
 	capitalAmount, err := cfg.db.GetBudgetAccountCapital(r.Context(), db.GetBudgetAccountCapitalParams{
 		AccountID: pathAccountID,
-		MonthID:   parsedMaxMonth,
+		MonthID:   *parsedMaxMonth,
 	})
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "could not calculate budget account capital", err)

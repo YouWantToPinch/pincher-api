@@ -117,50 +117,46 @@ func (q *Queries) GetTransactionByID(ctx context.Context, id uuid.UUID) (Transac
 }
 
 const getTransactionDetails = `-- name: GetTransactionDetails :many
-
+WITH params AS (
+  SELECT
+    $1::uuid AS budget_id,
+    $2::uuid AS account_id,
+    $3::uuid AS payee_id,
+    $4::uuid AS category_id,
+    $5::date AS start_date,
+    $6::date AS end_date
+)
 SELECT td.id, td.created_at, td.updated_at, td.transaction_date, td.transaction_type, td.notes, td.payee_name, td.budget_name, td.account_name, td.logger_name, td.total_amount, td.splits, td.cleared
 FROM transaction_details td
 JOIN transactions t ON td.id = t.id
+CROSS JOIN params p
 WHERE
-  budget_id = $1::uuid
+  t.budget_id = p.budget_id
+  AND (p.account_id IS NULL OR t.account_id = p.account_id)
+  AND (p.payee_id IS NULL OR t.payee_id = p.payee_id)
   AND (
-    $2::uuid = '00000000-0000-0000-0000-000000000000'
-    OR t.account_id = $2::uuid
-    )
-  AND (
-    $3::uuid = '00000000-0000-0000-0000-000000000000'
-    OR t.payee_id = $3::uuid
-  )
-  AND (
-    $4::uuid = '00000000-0000-0000-0000-000000000000'
+    p.category_id IS NULL
     OR EXISTS (
       SELECT 1
       FROM transaction_splits ts
-      WHERE ts.transaction_id = t.id AND ts.category_id = $4::uuid
+      WHERE ts.transaction_id = t.id
+        AND ts.category_id = p.category_id
     )
   )
-  AND (
-    ($5::date = '0001-01-01' AND $6::date = '0001-01-01')
-    OR (t.transaction_date BETWEEN $5::date AND $6::date)
-  )
+  AND (p.start_date IS NULL OR t.transaction_date >= p.start_date)
+  AND (p.end_date IS NULL OR t.transaction_date <= p.end_date)
 ORDER BY t.transaction_date DESC
 `
 
 type GetTransactionDetailsParams struct {
 	BudgetID   uuid.UUID
-	AccountID  uuid.UUID
-	PayeeID    uuid.UUID
-	CategoryID uuid.UUID
-	StartDate  time.Time
-	EndDate    time.Time
+	AccountID  *uuid.UUID
+	PayeeID    *uuid.UUID
+	CategoryID *uuid.UUID
+	StartDate  *time.Time
+	EndDate    *time.Time
 }
 
-// HACK:
-// When it comes to nullable values, sqlc seems to have
-// a difficult time inferring any sort of nullability
-// on query parameters. This zero-value approach
-// ensures that the zero-value UUIDs and timestamps
-// passed to the query are properly compared.
 func (q *Queries) GetTransactionDetails(ctx context.Context, arg GetTransactionDetailsParams) ([]TransactionDetail, error) {
 	rows, err := q.db.Query(ctx, getTransactionDetails,
 		arg.BudgetID,
@@ -230,40 +226,43 @@ func (q *Queries) GetTransactionDetailsByID(ctx context.Context, id uuid.UUID) (
 }
 
 const getTransactions = `-- name: GetTransactions :many
+WITH params AS (
+  SELECT
+    $1::uuid AS budget_id,
+    $2::uuid AS account_id,
+    $3::uuid AS payee_id,
+    $4::uuid AS category_id,
+    $5::date AS start_date,
+    $6::date AS end_date
+)
 SELECT t.id, t.created_at, t.updated_at, t.budget_id, t.logger_id, t.account_id, t.transaction_type, t.transaction_date, t.payee_id, t.notes, t.cleared
 FROM transactions t
+CROSS JOIN params p
 WHERE
-  budget_id = $1::uuid
+  t.budget_id = p.budget_id
+  AND (p.account_id IS NULL OR t.account_id = p.account_id)
+  AND (p.payee_id IS NULL OR t.payee_id = p.payee_id)
   AND (
-    $2::uuid = '00000000-0000-0000-0000-000000000000'
-    OR t.account_id = $2::uuid
-    )
-  AND (
-    $3::uuid = '00000000-0000-0000-0000-000000000000'
-    OR t.payee_id = $3::uuid
-  )
-  AND (
-    $4::uuid = '00000000-0000-0000-0000-000000000000'
+    p.category_id IS NULL
     OR EXISTS (
       SELECT 1
       FROM transaction_splits ts
-      WHERE ts.transaction_id = t.id AND ts.category_id = $4::uuid
+      WHERE ts.transaction_id = t.id
+        AND ts.category_id = p.category_id
     )
   )
-  AND (
-    ($5::date = '0001-01-01' AND $6::date = '0001-01-01')
-    OR (t.transaction_date BETWEEN $5::date AND $6::date)
-  )
+  AND (p.start_date IS NULL OR t.transaction_date >= p.start_date)
+  AND (p.end_date IS NULL OR t.transaction_date <= p.end_date)
 ORDER BY t.transaction_date DESC
 `
 
 type GetTransactionsParams struct {
 	BudgetID   uuid.UUID
-	AccountID  uuid.UUID
-	PayeeID    uuid.UUID
-	CategoryID uuid.UUID
-	StartDate  time.Time
-	EndDate    time.Time
+	AccountID  *uuid.UUID
+	PayeeID    *uuid.UUID
+	CategoryID *uuid.UUID
+	StartDate  *time.Time
+	EndDate    *time.Time
 }
 
 func (q *Queries) GetTransactions(ctx context.Context, arg GetTransactionsParams) ([]Transaction, error) {

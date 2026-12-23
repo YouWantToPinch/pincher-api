@@ -141,7 +141,7 @@ func (cfg *APIConfig) middlewareValidateTxn(next http.HandlerFunc) http.HandlerF
 			respondWithError(w, http.StatusBadRequest, "could not get account by given name", err)
 			return
 		}
-		validatedTxn.accountID = accountID
+		validatedTxn.accountID = *accountID
 
 		accountIDAndType, err := cfg.db.GetBudgetAccountIDAndTypeByName(r.Context(), db.GetBudgetAccountIDAndTypeByNameParams{
 			AccountName: rqPayload.AccountName,
@@ -163,7 +163,7 @@ func (cfg *APIConfig) middlewareValidateTxn(next http.HandlerFunc) http.HandlerF
 				respondWithError(w, http.StatusBadRequest, "could not get transfer account by given name", err)
 				return
 			}
-			validatedTxn.transferAccountID = transferAccountID
+			validatedTxn.transferAccountID = *transferAccountID
 			validatedTxn.payeeID = uuid.Nil
 		} else {
 			payeeID, err := lookupResourceIDByName(r.Context(),
@@ -175,7 +175,7 @@ func (cfg *APIConfig) middlewareValidateTxn(next http.HandlerFunc) http.HandlerF
 				respondWithError(w, http.StatusBadRequest, "could not get payee by given name", err)
 				return
 			}
-			validatedTxn.payeeID = payeeID
+			validatedTxn.payeeID = *payeeID
 			validatedTxn.transferAccountID = uuid.Nil
 		}
 

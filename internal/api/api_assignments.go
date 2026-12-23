@@ -47,8 +47,8 @@ func (cfg *APIConfig) handleAssignAmountToCategory(w http.ResponseWriter, r *htt
 				return
 			}
 			if err := cfg.db.DeleteMonthAssignmentForCat(r.Context(), db.DeleteMonthAssignmentForCatParams{
-				MonthID:    parsedMonth,
-				CategoryID: parsedCategoryID,
+				MonthID:    *parsedMonth,
+				CategoryID: *parsedCategoryID,
 			}); err != nil {
 				respondWithError(w, http.StatusInternalServerError, "could not delete category assignment", err)
 			}
@@ -77,7 +77,7 @@ func (cfg *APIConfig) handleAssignAmountToCategory(w http.ResponseWriter, r *htt
 
 	assignToCat := func(categoryName string, amount int64, reassign bool) (db.ReassignAmountToCategoryRow, error) {
 		var err error
-		parsedCategoryID := uuid.Nil
+		var parsedCategoryID *uuid.UUID
 		if rqPayload.ToCategory != "" {
 			parsedCategoryID, err = lookupResourceIDByName(r.Context(),
 				db.GetBudgetCategoryIDByNameParams{
@@ -93,15 +93,15 @@ func (cfg *APIConfig) handleAssignAmountToCategory(w http.ResponseWriter, r *htt
 		var dbAssignmentResult db.ReassignAmountToCategoryRow
 		if reassign {
 			dbAssignmentResult, err = q.ReassignAmountToCategory(r.Context(), db.ReassignAmountToCategoryParams{
-				MonthID:    parsedMonth,
-				CategoryID: parsedCategoryID,
+				MonthID:    *parsedMonth,
+				CategoryID: *parsedCategoryID,
 				Amount:     amount,
 			})
 		} else {
 			var dbAssignment db.Assignment
 			dbAssignment, err = q.AssignAmountToCategory(r.Context(), db.AssignAmountToCategoryParams{
-				MonthID:    parsedMonth,
-				CategoryID: parsedCategoryID,
+				MonthID:    *parsedMonth,
+				CategoryID: *parsedCategoryID,
 				Amount:     amount,
 			})
 			dbAssignmentResult = db.ReassignAmountToCategoryRow{
@@ -161,7 +161,7 @@ func (cfg *APIConfig) handleGetMonthReport(w http.ResponseWriter, r *http.Reques
 	pathBudgetID := getContextKeyValueAsUUID(r.Context(), "budget_id")
 
 	monthReport, err := cfg.db.GetMonthReport(r.Context(), db.GetMonthReportParams{
-		MonthID:  parsedMonthID,
+		MonthID:  *parsedMonthID,
 		BudgetID: pathBudgetID,
 	})
 	if err != nil {
@@ -189,7 +189,7 @@ func (cfg *APIConfig) handleGetMonthCategories(w http.ResponseWriter, r *http.Re
 	}
 
 	dbCategoryReports, err := cfg.db.GetMonthCategoryReports(r.Context(), db.GetMonthCategoryReportsParams{
-		MonthID:  parsedMonthID,
+		MonthID:  *parsedMonthID,
 		BudgetID: pathBudgetID,
 	})
 	if err != nil {
@@ -236,7 +236,7 @@ func (cfg *APIConfig) handleGetMonthCategoryReport(w http.ResponseWriter, r *htt
 		return
 	}
 	dbCategoryReport, err := cfg.db.GetMonthCategoryReport(r.Context(), db.GetMonthCategoryReportParams{
-		MonthID:    parsedMonthID,
+		MonthID:    *parsedMonthID,
 		CategoryID: pathCategoryID,
 		BudgetID:   pathBudgetID,
 	})
@@ -267,7 +267,7 @@ func (cfg *APIConfig) handleGetMonthGroups(w http.ResponseWriter, r *http.Reques
 	}
 
 	dbGroupReports, err := cfg.db.GetMonthGroupReports(r.Context(), db.GetMonthGroupReportsParams{
-		MonthID:  parsedMonthID,
+		MonthID:  *parsedMonthID,
 		BudgetID: pathBudgetID,
 	})
 	if err != nil {
@@ -313,7 +313,7 @@ func (cfg *APIConfig) handleGetMonthGroupReport(w http.ResponseWriter, r *http.R
 		return
 	}
 	dbGroupReport, err := cfg.db.GetMonthGroupReport(r.Context(), db.GetMonthGroupReportParams{
-		MonthID:  parsedMonthID,
+		MonthID:  *parsedMonthID,
 		GroupID:  pathGroupID,
 		BudgetID: pathBudgetID,
 	})
