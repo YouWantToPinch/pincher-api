@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/YouWantToPinch/pincher-api/internal/models"
@@ -20,10 +21,65 @@ var (
 	ErrTxnNotFound         = errors.New("could not find transaction")
 	ErrTxnTransferNotFound = errors.New("could not get corresponding transfer transaction to delete")
 	ErrTxnsNotFound        = errors.New("could not find transactions")
+	ErrTxnInternalGet      = errors.New("could not get transaction")
 	ErrTxnInternalCreate   = errors.New("could not create new transaction")
 	ErrTxnInternalUpdate   = errors.New("could not update transaction")
 	ErrTxnInternalDelete   = errors.New("could not delete transaction")
 )
+
+func (s *TxnAPIService) GetTransactionByID(ctx context.Context, id uuid.UUID) (models.Transaction, error) {
+	if dbTxn, err := s.repo.GetTransactionByID(ctx, id); err == nil {
+		txn := models.Transaction(dbTxn)
+		return txn, nil
+	}
+	return models.Transaction{}, ErrTxnNotFound
+}
+
+func (s *TxnAPIService) GetTransactionDetailsByID(ctx context.Context, id uuid.UUID) (models.TransactionDetail, error) {
+	if dbTxn, err := s.repo.GetTransactionDetailsByID(ctx, id); err == nil {
+
+		respSplits := make(map[string]int64)
+		{
+			data := []byte(dbTxn.Splits)
+			source := (*json.RawMessage)(&data)
+			err := json.Unmarshal(*source, &respSplits)
+			if err != nil {
+				return models.TransactionDetail{}, ErrTxnInternalGet
+			}
+		}
+
+		txn := models.TransactionDetail{
+			ID:              dbTxn.ID,
+			TransactionType: dbTxn.TransactionType,
+			TransactionDate: dbTxn.TransactionDate,
+			PayeeName:       dbTxn.PayeeName,
+			BudgetName:      dbTxn.BudgetName.String,
+			AccountName:     dbTxn.AccountName.String,
+			LoggerName:      dbTxn.LoggerName.String,
+			TotalAmount:     dbTxn.TotalAmount,
+			Notes:           dbTxn.Notes,
+			Cleared:         dbTxn.Cleared,
+			Splits:          respSplits,
+		}
+		return txn, nil
+	}
+	return models.TransactionDetail{}, ErrTxnNotFound
+}
+
+func (s *TxnAPIService) GetTransactionSplits(ctx context.Context, id uuid.UUID) ([]models.TransactionSplit, error) {
+	dbSplits, err := s.repo.GetTransactionSplits(ctx, id)
+	if err != nil {
+		return nil, ErrTxnNotFound
+	}
+
+	var splits []models.TransactionSplit
+	for _, split := range dbSplits {
+		addSplit := models.TransactionSplit(split)
+		splits = append(splits, addSplit)
+	}
+
+	return splits, ErrTxnNotFound
+}
 
 func (s *TxnAPIService) DeleteTransaction(ctx context.Context, id uuid.UUID) error {
 	dbTransaction, err := s.repo.GetTransactionByID(ctx, id)

@@ -7,9 +7,9 @@ import (
 )
 
 type Transaction struct {
+	ID              uuid.UUID `json:"id"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
-	ID              uuid.UUID `json:"id"`
 	BudgetID        uuid.UUID `json:"budget_id"`
 	LoggerID        uuid.UUID `json:"logger_id"`
 	AccountID       uuid.UUID `json:"account_id"`
@@ -28,10 +28,10 @@ type TransactionSplit struct {
 }
 
 type TransactionDetail struct {
+	ID              uuid.UUID        `json:"id"`
 	CreatedAt       time.Time        `json:"created_at"`
 	UpdatedAt       time.Time        `json:"updated_at"`
 	TransactionDate time.Time        `json:"transaction_date"`
-	ID              uuid.UUID        `json:"id"`
 	TransactionType string           `json:"transaction_type"`
 	Notes           string           `json:"notes"`
 	PayeeName       string           `json:"payee_name"`

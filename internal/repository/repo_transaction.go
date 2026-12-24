@@ -24,6 +24,14 @@ func (r *PGTxnRepository) GetTransactionByID(ctx context.Context, id uuid.UUID) 
 	return r.queries.GetTransactionByID(ctx, id)
 }
 
+func (r *PGTxnRepository) GetTransactionDetailsByID(ctx context.Context, id uuid.UUID) (database.TransactionDetail, error) {
+	return r.queries.GetTransactionDetailsByID(ctx, id)
+}
+
+func (r *PGTxnRepository) GetTransactionSplits(ctx context.Context, id uuid.UUID) ([]database.TransactionSplit, error) {
+	return r.queries.GetSplitsByTransactionID(ctx, id)
+}
+
 func (r *PGTxnRepository) GetLinkedTransaction(ctx context.Context, id uuid.UUID) (database.Transaction, error) {
 	return r.queries.GetLinkedTransaction(ctx, id)
 }

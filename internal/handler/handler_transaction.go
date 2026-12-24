@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/YouWantToPinch/pincher-api/internal/service"
 )
@@ -13,6 +14,56 @@ type TxnHandler struct {
 
 func NewTxnHandler(svc service.TxnAPIService) *TxnHandler {
 	return &TxnHandler{svc: svc}
+}
+
+func (h *TxnHandler) handleGetTransaction(w http.ResponseWriter, r *http.Request) {
+	getDetails := strings.HasSuffix(r.URL.Path, "/details")
+
+	id, err := parseUUIDFromPath("transaction_id", r)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "", err)
+		return
+	}
+	if !getDetails {
+		if txn, err := h.svc.GetTransactionByID(r.Context(), id); err == nil {
+			respondWithJSON(w, http.StatusOK, txn)
+		}
+	} else {
+		if txn, err := h.svc.GetTransactionDetailsByID(r.Context(), id); err == nil {
+			respondWithJSON(w, http.StatusOK, txn)
+		}
+	}
+
+	switch {
+	case errors.Is(err, service.ErrTxnNotFound):
+		respondWithError(w, http.StatusNotFound, "", err)
+		return
+	default:
+		respondWithError(w, http.StatusInternalServerError, "", err)
+		return
+	}
+}
+
+func (h *TxnHandler) handleGetTransactionSplits(w http.ResponseWriter, r *http.Request) {
+	pathTransactionID, err := parseUUIDFromPath("transaction_id", r)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "", err)
+		return
+	}
+
+	splits, err := h.svc.GetTransactionSplits(r.Context(), pathTransactionID)
+	if err == nil {
+		respondWithJSON(w, http.StatusOK, splits)
+	}
+
+	switch {
+	case errors.Is(err, service.ErrTxnNotFound):
+		respondWithError(w, http.StatusNotFound, "", err)
+		return
+	default:
+		respondWithError(w, http.StatusInternalServerError, "could not get splits associated with transaction", err)
+		return
+	}
 }
 
 func (h *TxnHandler) handleDeleteTransaction(w http.ResponseWriter, r *http.Request) {
