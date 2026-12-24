@@ -120,9 +120,9 @@ const getTransactionDetails = `-- name: GetTransactionDetails :many
 WITH params AS (
   SELECT
     $1::uuid AS budget_id,
-    $2::uuid AS account_id,
-    $3::uuid AS payee_id,
-    $4::uuid AS category_id,
+    NULLIF($2::text, '') AS account_name,
+    NULLIF($3::text, '') AS payee_name,
+    NULLIF($4::text, '') AS category_name,
     $5::date AS start_date,
     $6::date AS end_date
 )
@@ -132,37 +132,36 @@ JOIN transactions t ON td.id = t.id
 CROSS JOIN params p
 WHERE
   t.budget_id = p.budget_id
-  AND (p.account_id IS NULL OR t.account_id = p.account_id)
-  AND (p.payee_id IS NULL OR t.payee_id = p.payee_id)
+  AND (p.account_name IS NULL OR td.account_name ILIKE '%' || p.account_name || '%')
+  AND (p.payee_name IS NULL OR td.payee_name ILIKE '%' || p.payee_name || '%')
   AND (
-    p.category_id IS NULL
+    p.category_name IS NULL
     OR EXISTS (
       SELECT 1
-      FROM transaction_splits ts
-      WHERE ts.transaction_id = t.id
-        AND ts.category_id = p.category_id
+      FROM jsonb_object_keys(td.splits) AS cat_name
+      WHERE cat_name ILIKE '%' || p.category_name || '%'
     )
   )
-  AND (p.start_date IS NULL OR t.transaction_date >= p.start_date)
-  AND (p.end_date IS NULL OR t.transaction_date <= p.end_date)
-ORDER BY t.transaction_date DESC
+  AND (p.start_date IS NULL OR td.transaction_date >= p.start_date)
+  AND (p.end_date IS NULL OR td.transaction_date <= p.end_date)
+ORDER BY td.transaction_date DESC
 `
 
 type GetTransactionDetailsParams struct {
-	BudgetID   uuid.UUID
-	AccountID  *uuid.UUID
-	PayeeID    *uuid.UUID
-	CategoryID *uuid.UUID
-	StartDate  *time.Time
-	EndDate    *time.Time
+	BudgetID     uuid.UUID
+	AccountName  *string
+	PayeeName    *string
+	CategoryName *string
+	StartDate    *time.Time
+	EndDate      *time.Time
 }
 
 func (q *Queries) GetTransactionDetails(ctx context.Context, arg GetTransactionDetailsParams) ([]TransactionDetail, error) {
 	rows, err := q.db.Query(ctx, getTransactionDetails,
 		arg.BudgetID,
-		arg.AccountID,
-		arg.PayeeID,
-		arg.CategoryID,
+		arg.AccountName,
+		arg.PayeeName,
+		arg.CategoryName,
 		arg.StartDate,
 		arg.EndDate,
 	)
@@ -229,26 +228,29 @@ const getTransactions = `-- name: GetTransactions :many
 WITH params AS (
   SELECT
     $1::uuid AS budget_id,
-    $2::uuid AS account_id,
-    $3::uuid AS payee_id,
-    $4::uuid AS category_id,
+    NULLIF($2::text, '') AS account_name,
+    NULLIF($3::text, '') AS payee_name,
+    NULLIF($4::text, '') AS category_name,
     $5::date AS start_date,
     $6::date AS end_date
 )
 SELECT t.id, t.created_at, t.updated_at, t.budget_id, t.logger_id, t.account_id, t.transaction_type, t.transaction_date, t.payee_id, t.notes, t.cleared
 FROM transactions t
 CROSS JOIN params p
+LEFT JOIN accounts a ON t.account_id = a.id
+LEFT JOIN payees py ON t.payee_id = py.id
 WHERE
   t.budget_id = p.budget_id
-  AND (p.account_id IS NULL OR t.account_id = p.account_id)
-  AND (p.payee_id IS NULL OR t.payee_id = p.payee_id)
+  AND (p.account_name IS NULL OR a.name ILIKE '%' || p.account_name || '%')
+  AND (p.payee_name IS NULL OR py.name ILIKE '%' || p.payee_name || '%')
   AND (
-    p.category_id IS NULL
+    p.category_name IS NULL
     OR EXISTS (
       SELECT 1
       FROM transaction_splits ts
+      JOIN categories c ON ts.category_id = c.id
       WHERE ts.transaction_id = t.id
-        AND ts.category_id = p.category_id
+        AND c.name ILIKE '%' || p.category_name || '%'
     )
   )
   AND (p.start_date IS NULL OR t.transaction_date >= p.start_date)
@@ -257,20 +259,20 @@ ORDER BY t.transaction_date DESC
 `
 
 type GetTransactionsParams struct {
-	BudgetID   uuid.UUID
-	AccountID  *uuid.UUID
-	PayeeID    *uuid.UUID
-	CategoryID *uuid.UUID
-	StartDate  *time.Time
-	EndDate    *time.Time
+	BudgetID     uuid.UUID
+	AccountName  *string
+	PayeeName    *string
+	CategoryName *string
+	StartDate    *time.Time
+	EndDate      *time.Time
 }
 
 func (q *Queries) GetTransactions(ctx context.Context, arg GetTransactionsParams) ([]Transaction, error) {
 	rows, err := q.db.Query(ctx, getTransactions,
 		arg.BudgetID,
-		arg.AccountID,
-		arg.PayeeID,
-		arg.CategoryID,
+		arg.AccountName,
+		arg.PayeeName,
+		arg.CategoryName,
 		arg.StartDate,
 		arg.EndDate,
 	)

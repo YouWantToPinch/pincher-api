@@ -468,7 +468,7 @@ func Test_BuildOrgLogTransaction(t *testing.T) {
 	// user2 MANAGER: Adding account, groups, & categories.
 	c.Request(c.CreateBudgetAccount(jwt2, budgetID, "ON_BUDGET", "Saved Org Funds", "Represents a bank account holding business capital."), http.StatusCreated)
 	c.Request(c.CreateBudgetAccount(jwt2, budgetID, "ON_BUDGET", "Employee Business Credit Account", "Employees use cards that pull from this account to pay for business expenses."), http.StatusCreated)
-	account2, _ := c.GetJSONFieldAsString("id")
+	account2Name, _ := c.GetJSONFieldAsString("name")
 	c.Request(c.CreateGroup(jwt2, budgetID, "Business Capital", "Categories related to company capital"), http.StatusCreated)
 	category1Name := "Surplus"
 	c.Request(c.CreateCategory(jwt2, budgetID, "Business Capital", category1Name, "Category representing surplus funding to be spent on elective improvements to organization headquarters or employee bonuses."), http.StatusCreated)
@@ -477,15 +477,15 @@ func Test_BuildOrgLogTransaction(t *testing.T) {
 
 	// user3 CONTRIBUTOR: Adding transactions (EX: gas station).
 	c.Request(c.CreateBudgetPayee(jwt3, budgetID, "Smash & Dash", "A gas & convenience store"), http.StatusCreated)
-	payee1ID, _ := c.GetJSONFieldAsString("id")
+	payee1Name, _ := c.GetJSONFieldAsString("name")
 
 	c.Request(c.LogTransaction(jwt3, budgetID, "Employee Business Credit Account", "", dateSeptember, "Smash & Dash", "I filled up vehicle w/ plate no. 555-555 @ the Smash & Pass gas station.", true, map[string]int64{category2Name: -1800}), http.StatusCreated)
 
 	c.Request(c.LogTransaction(jwt3, budgetID, "Employee Business Credit Account", "", dateSeptember, "Smash & Dash", "Yeah, I got a drink in the convenience store too; sue me. Take it out of my bonus or whatever.", true, map[string]int64{category1Name: -400}), http.StatusCreated)
 
 	// user4 VIEWER: Works for accounting; reading transactions from employees.
-	c.Request(c.GetTransactions(jwt4, budgetID, &account2, nil, nil, nil, nil), http.StatusOK)
-	c.Request(c.GetTransactions(jwt4, budgetID, nil, nil, &payee1ID, nil, nil), http.StatusOK)
+	c.Request(c.GetTransactions(jwt4, budgetID, &account2Name, nil, nil, nil, nil), http.StatusOK)
+	c.Request(c.GetTransactions(jwt4, budgetID, nil, nil, &payee1Name, nil, nil), http.StatusOK)
 	txnQuery, _ := c.GetJSONField("data")
 	assert.Len(t, txnQuery.([]any), 2)
 }

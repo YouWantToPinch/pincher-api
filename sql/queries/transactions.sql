@@ -46,9 +46,9 @@ RETURNING *;
 WITH params AS (
   SELECT
     @budget_id::uuid AS budget_id,
-    sqlc.narg('account_id')::uuid AS account_id,
-    sqlc.narg('payee_id')::uuid AS payee_id,
-    sqlc.narg('category_id')::uuid AS category_id,
+    NULLIF(sqlc.narg('account_name')::text, '') AS account_name,
+    NULLIF(sqlc.narg('payee_name')::text, '') AS payee_name,
+    NULLIF(sqlc.narg('category_name')::text, '') AS category_name,
     sqlc.narg('start_date')::date AS start_date,
     sqlc.narg('end_date')::date AS end_date
 )
@@ -58,45 +58,47 @@ JOIN transactions t ON td.id = t.id
 CROSS JOIN params p
 WHERE
   t.budget_id = p.budget_id
-  AND (p.account_id IS NULL OR t.account_id = p.account_id)
-  AND (p.payee_id IS NULL OR t.payee_id = p.payee_id)
+  AND (p.account_name IS NULL OR td.account_name ILIKE '%' || p.account_name || '%')
+  AND (p.payee_name IS NULL OR td.payee_name ILIKE '%' || p.payee_name || '%')
   AND (
-    p.category_id IS NULL
+    p.category_name IS NULL
     OR EXISTS (
       SELECT 1
-      FROM transaction_splits ts
-      WHERE ts.transaction_id = t.id
-        AND ts.category_id = p.category_id
+      FROM jsonb_object_keys(td.splits) AS cat_name
+      WHERE cat_name ILIKE '%' || p.category_name || '%'
     )
   )
-  AND (p.start_date IS NULL OR t.transaction_date >= p.start_date)
-  AND (p.end_date IS NULL OR t.transaction_date <= p.end_date)
-ORDER BY t.transaction_date DESC;
+  AND (p.start_date IS NULL OR td.transaction_date >= p.start_date)
+  AND (p.end_date IS NULL OR td.transaction_date <= p.end_date)
+ORDER BY td.transaction_date DESC;
 
 -- name: GetTransactions :many
 WITH params AS (
   SELECT
     @budget_id::uuid AS budget_id,
-    sqlc.narg('account_id')::uuid AS account_id,
-    sqlc.narg('payee_id')::uuid AS payee_id,
-    sqlc.narg('category_id')::uuid AS category_id,
+    NULLIF(sqlc.narg('account_name')::text, '') AS account_name,
+    NULLIF(sqlc.narg('payee_name')::text, '') AS payee_name,
+    NULLIF(sqlc.narg('category_name')::text, '') AS category_name,
     sqlc.narg('start_date')::date AS start_date,
     sqlc.narg('end_date')::date AS end_date
 )
 SELECT t.*
 FROM transactions t
 CROSS JOIN params p
+LEFT JOIN accounts a ON t.account_id = a.id
+LEFT JOIN payees py ON t.payee_id = py.id
 WHERE
   t.budget_id = p.budget_id
-  AND (p.account_id IS NULL OR t.account_id = p.account_id)
-  AND (p.payee_id IS NULL OR t.payee_id = p.payee_id)
+  AND (p.account_name IS NULL OR a.name ILIKE '%' || p.account_name || '%')
+  AND (p.payee_name IS NULL OR py.name ILIKE '%' || p.payee_name || '%')
   AND (
-    p.category_id IS NULL
+    p.category_name IS NULL
     OR EXISTS (
       SELECT 1
       FROM transaction_splits ts
+      JOIN categories c ON ts.category_id = c.id
       WHERE ts.transaction_id = t.id
-        AND ts.category_id = p.category_id
+        AND c.name ILIKE '%' || p.category_name || '%'
     )
   )
   AND (p.start_date IS NULL OR t.transaction_date >= p.start_date)

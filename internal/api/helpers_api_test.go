@@ -302,20 +302,20 @@ func (c *APITestClient) LogTransaction(token, budgetID, accountName, transferAcc
 	})
 }
 
-func (c *APITestClient) GetTransactions(token, budgetID string, accountID, categoryID, payeeID, startDate, endDate *string) *http.Request {
+func (c *APITestClient) GetTransactions(token, budgetID string, accountName, categoryName, payeeName, startDate, endDate *string) *http.Request {
 	query := url.Values{}
 	if startDate != nil && endDate != nil {
 		query.Set("start_date", *startDate)
 		query.Set("end_date", *endDate)
 	}
-	if accountID != nil {
-		query.Set("account_id", *accountID)
+	if accountName != nil {
+		query.Set("account_name", *accountName)
 	}
-	if categoryID != nil {
-		query.Set("category_id", *categoryID)
+	if categoryName != nil {
+		query.Set("category_name", *categoryName)
 	}
-	if payeeID != nil {
-		query.Set("payee_id", *payeeID)
+	if payeeName != nil {
+		query.Set("payee_name", *payeeName)
 	}
 	path := "/api/budgets/" + budgetID + "/transactions"
 	if encoded := query.Encode(); encoded != "" {

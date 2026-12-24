@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	db "github.com/YouWantToPinch/pincher-api/internal/database"
-	"github.com/google/uuid"
 )
 
 func (cfg *APIConfig) handleGetTransactionSplits(w http.ResponseWriter, r *http.Request) {
@@ -133,54 +132,15 @@ func (cfg *APIConfig) handleGetTransactions(w http.ResponseWriter, r *http.Reque
 
 		q := cfg.db.WithTx(tx)
 
-		var parsedAccountID *uuid.UUID
-		if accountName != "" {
-			parsedAccountID, err = lookupResourceIDByName(r.Context(),
-				db.GetBudgetAccountIDByNameParams{
-					AccountName: accountName,
-					BudgetID:    pathBudgetID,
-				}, q.GetBudgetAccountIDByName)
-			if err != nil {
-				respondWithError(w, http.StatusBadRequest, "could not get account id", err)
-				return
-			}
-		}
-
-		var parsedCategoryID *uuid.UUID
-		if categoryName != "" {
-			parsedCategoryID, err = lookupResourceIDByName(r.Context(),
-				db.GetBudgetCategoryIDByNameParams{
-					CategoryName: categoryName,
-					BudgetID:     pathBudgetID,
-				}, q.GetBudgetCategoryIDByName)
-			if err != nil {
-				respondWithError(w, http.StatusBadRequest, "could not get category id", err)
-				return
-			}
-		}
-
-		var parsedPayeeID *uuid.UUID
-		if payeeName != "" {
-			parsedPayeeID, err = lookupResourceIDByName(r.Context(),
-				db.GetBudgetPayeeIDByNameParams{
-					PayeeName: payeeName,
-					BudgetID:  pathBudgetID,
-				}, q.GetBudgetPayeeIDByName)
-			if err != nil {
-				respondWithError(w, http.StatusBadRequest, "could not get payee id", err)
-				return
-			}
-		}
-
 		if !getDetails {
 
 			dbTransactions, err := q.GetTransactions(r.Context(), db.GetTransactionsParams{
-				AccountID:  parsedAccountID,
-				CategoryID: parsedCategoryID,
-				PayeeID:    parsedPayeeID,
-				StartDate:  parsedStartDate,
-				EndDate:    parsedEndDate,
-				BudgetID:   pathBudgetID,
+				AccountName:  &accountName,
+				CategoryName: &categoryName,
+				PayeeName:    &payeeName,
+				StartDate:    parsedStartDate,
+				EndDate:      parsedEndDate,
+				BudgetID:     pathBudgetID,
 			})
 			if err != nil {
 				respondWithError(w, http.StatusInternalServerError, "could not retrieve transactions", err)
@@ -222,12 +182,12 @@ func (cfg *APIConfig) handleGetTransactions(w http.ResponseWriter, r *http.Reque
 
 		} else {
 			detailedTxns, err := q.GetTransactionDetails(r.Context(), db.GetTransactionDetailsParams{
-				AccountID:  parsedAccountID,
-				CategoryID: parsedCategoryID,
-				PayeeID:    parsedPayeeID,
-				StartDate:  parsedStartDate,
-				EndDate:    parsedEndDate,
-				BudgetID:   pathBudgetID,
+				AccountName:  &accountName,
+				CategoryName: &categoryName,
+				PayeeName:    &payeeName,
+				StartDate:    parsedStartDate,
+				EndDate:      parsedEndDate,
+				BudgetID:     pathBudgetID,
 			})
 			if err != nil {
 				respondWithError(w, http.StatusInternalServerError, "could not retrieve transactions", err)
