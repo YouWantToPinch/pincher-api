@@ -44,6 +44,59 @@ func (h *TxnHandler) handleGetTransaction(w http.ResponseWriter, r *http.Request
 	}
 }
 
+func (h *TxnHandler) handleGetTransactions(w http.ResponseWriter, r *http.Request) {
+	getDetails := strings.HasSuffix(r.URL.Path, "/details")
+
+	parsedStartDate, err := parseDateFromQuery("start_date", r)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "", err)
+		return
+	}
+	parsedEndDate, err := parseDateFromQuery("end_date", r)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "", err)
+		return
+	}
+
+	accountName := r.URL.Query().Get("account_name")
+	categoryName := r.URL.Query().Get("category_name")
+	payeeName := r.URL.Query().Get("payee_name")
+
+	filters := service.TxnQueryFilters{
+		AccountName:  &accountName,
+		CategoryName: &categoryName,
+		PayeeName:    &payeeName,
+		StartDate:    parsedStartDate,
+		EndDate:      parsedEndDate,
+	}
+
+	var txns any
+	if getDetails {
+		txns, err = h.svc.GetTransactionDetails(r.Context(), filters)
+	} else {
+		txns, err = h.svc.GetTransactions(r.Context(), filters)
+	}
+	if err == nil {
+		type rspSchema struct {
+			Transactions any `json:"data"`
+		}
+		rspPayload := rspSchema{
+			Transactions: txns,
+		}
+		respondWithJSON(w, http.StatusOK, rspPayload)
+		return
+	}
+
+	switch {
+	case errors.Is(err, service.ErrTxnNotFound):
+		respondWithError(w, http.StatusNotFound, "", err)
+		return
+	default:
+		respondWithCode(w, http.StatusInternalServerError)
+		return
+	}
+}
+
 func (h *TxnHandler) handleGetTransactionSplits(w http.ResponseWriter, r *http.Request) {
 	pathTransactionID, err := parseUUIDFromPath("transaction_id", r)
 	if err != nil {

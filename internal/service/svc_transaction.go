@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
+	"github.com/YouWantToPinch/pincher-api/internal/database"
 	"github.com/YouWantToPinch/pincher-api/internal/models"
 	"github.com/YouWantToPinch/pincher-api/internal/repository"
 	"github.com/google/uuid"
@@ -33,6 +35,85 @@ func (s *TxnAPIService) GetTransactionByID(ctx context.Context, id uuid.UUID) (m
 		return txn, nil
 	}
 	return models.Transaction{}, ErrTxnNotFound
+}
+
+type TxnQueryFilters struct {
+	AccountName  *string
+	CategoryName *string
+	PayeeName    *string
+	StartDate    *time.Time
+	EndDate      *time.Time
+}
+
+func (s *TxnAPIService) GetTransactions(ctx context.Context, filters TxnQueryFilters) ([]models.Transaction, error) {
+	pathBudgetID := UUIDFromContext(ctx, "budget_id")
+
+	dbTransactions, err := s.repo.GetTransactions(ctx, database.GetTransactionsParams{
+		AccountName:  filters.AccountName,
+		CategoryName: filters.CategoryName,
+		PayeeName:    filters.PayeeName,
+		StartDate:    filters.StartDate,
+		EndDate:      filters.EndDate,
+		BudgetID:     pathBudgetID,
+	})
+	if err != nil {
+		return nil, ErrTxnsNotFound
+	}
+
+	var transactions []models.Transaction
+	for _, txn := range dbTransactions {
+		transactions = append(transactions, models.Transaction(txn))
+	}
+
+	return transactions, nil
+}
+
+func (s *TxnAPIService) GetTransactionDetails(ctx context.Context, filters TxnQueryFilters) ([]models.TransactionDetail, error) {
+	pathBudgetID := UUIDFromContext(ctx, "budget_id")
+
+	detailedTxns, err := s.repo.GetTransactionDetails(ctx, database.GetTransactionDetailsParams{
+		AccountName:  filters.AccountName,
+		CategoryName: filters.CategoryName,
+		PayeeName:    filters.PayeeName,
+		StartDate:    filters.StartDate,
+		EndDate:      filters.EndDate,
+		BudgetID:     pathBudgetID,
+	})
+	if err != nil {
+		return nil, ErrTxnsNotFound
+	}
+
+	var transactions []models.TransactionDetail
+	for _, detailedTxn := range detailedTxns {
+
+		respSplits := make(map[string]int64)
+		{
+			data := []byte(detailedTxn.Splits)
+			source := (*json.RawMessage)(&data)
+			err := json.Unmarshal(*source, &respSplits)
+			if err != nil {
+				return nil, ErrTxnInternalGet
+			}
+		}
+
+		transactions = append(transactions, models.TransactionDetail{
+			ID:              detailedTxn.ID,
+			CreatedAt:       detailedTxn.CreatedAt,
+			UpdatedAt:       detailedTxn.UpdatedAt,
+			TransactionType: detailedTxn.TransactionType,
+			TransactionDate: detailedTxn.TransactionDate,
+			PayeeName:       detailedTxn.PayeeName,
+			BudgetName:      detailedTxn.BudgetName.String,
+			AccountName:     detailedTxn.AccountName.String,
+			LoggerName:      detailedTxn.LoggerName.String,
+			TotalAmount:     detailedTxn.TotalAmount,
+			Notes:           detailedTxn.Notes,
+			Cleared:         detailedTxn.Cleared,
+			Splits:          respSplits,
+		})
+	}
+
+	return transactions, nil
 }
 
 func (s *TxnAPIService) GetTransactionDetailsByID(ctx context.Context, id uuid.UUID) (models.TransactionDetail, error) {
