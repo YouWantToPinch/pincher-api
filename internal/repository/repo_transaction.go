@@ -44,6 +44,37 @@ func (r *PGTxnRepository) GetLinkedTransaction(ctx context.Context, id uuid.UUID
 	return r.queries.GetLinkedTransaction(ctx, id)
 }
 
+func (r *PGTxnRepository) LogTransferTransaction(ctx context.Context, id uuid.UUID) (database.Transaction, error) {
+	return r.queries.GetLinkedTransaction(ctx, id)
+}
+
+func (r *PGTxnRepository) logTransactions(ctx context.Context, args []database.LogTransactionParams) ([]database.Transaction, error) {
+	tx, err := r.Pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var txns []database.Transaction
+	for _, a := range args {
+		txn, err := r.queries.LogTransaction(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		txns = append(txns, txn)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	return txns, nil
+}
+
+func (r *PGTxnRepository) logTransactionSplits(ctx context.Context, data []byte) ([]database.Transaction, error) {
+	return nil, nil
+}
+
 func (r *PGTxnRepository) DeleteTransactions(ctx context.Context, ids []uuid.UUID) error {
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {

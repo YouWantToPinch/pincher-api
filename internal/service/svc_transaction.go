@@ -45,6 +45,29 @@ type TxnQueryFilters struct {
 	EndDate      *time.Time
 }
 
+// AmountMapping represents some count assigned to a label.
+// It is used to match category names against monetary amounts.
+type AmountMapping map[string]int64
+
+// Total calculates and returns the combined amounts from this mapping.
+func (m AmountMapping) Total() int64 {
+	var total int64
+	for _, v := range m {
+		total += v
+	}
+	return total
+}
+
+// Invert returns a copy of this mapping with each of its values
+// multiplied by -1.
+func (m AmountMapping) Invert() AmountMapping {
+	inverted := make(AmountMapping)
+	for k, v := range m {
+		inverted[k] = -1 * v
+	}
+	return inverted
+}
+
 func (s *TxnAPIService) GetTransactions(ctx context.Context, filters TxnQueryFilters) ([]models.Transaction, error) {
 	pathBudgetID := UUIDFromContext(ctx, "budget_id")
 
@@ -160,6 +183,22 @@ func (s *TxnAPIService) GetTransactionSplits(ctx context.Context, id uuid.UUID) 
 	}
 
 	return splits, ErrTxnNotFound
+}
+
+// ValidatedTxnPayload represents a validated Upsert request payload.
+type ValidatedTxnPayload struct {
+	AccountID         uuid.UUID
+	TransferAccountID *uuid.UUID
+	PayeeID           uuid.UUID
+	TxnType           TxnType
+	TxnDate           time.Time
+	Amounts           AmountMapping
+	Notes             string
+	Cleared           bool
+}
+
+func (s *TxnAPIService) LogTransaction(ctx context.Context, txnPayload ValidatedTxnPayload,) error {
+	s.repo.
 }
 
 func (s *TxnAPIService) DeleteTransaction(ctx context.Context, id uuid.UUID) error {
