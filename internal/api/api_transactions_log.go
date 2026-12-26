@@ -135,7 +135,7 @@ func (cfg *APIConfig) handleLogTransaction(w http.ResponseWriter, r *http.Reques
 				respondWithError(w, http.StatusInternalServerError, "could not link transfer transactions", err)
 				return
 			}
-			_, err = q.LogAccountTransfer(r.Context(), db.LogAccountTransferParams{
+			err = q.LogAccountTransfer(r.Context(), db.LogAccountTransferParams{
 				FromTransactionID: (*fromPtr).ID,
 				ToTransactionID:   (*toPtr).ID,
 			})

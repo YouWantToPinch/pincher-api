@@ -306,7 +306,7 @@ func (q *Queries) GetTransactions(ctx context.Context, arg GetTransactionsParams
 	return items, nil
 }
 
-const logAccountTransfer = `-- name: LogAccountTransfer :one
+const logAccountTransfer = `-- name: LogAccountTransfer :exec
 INSERT INTO account_transfers (from_transaction_id, to_transaction_id)
 VALUES (
     $1::uuid,
@@ -320,11 +320,9 @@ type LogAccountTransferParams struct {
 	ToTransactionID   uuid.UUID
 }
 
-func (q *Queries) LogAccountTransfer(ctx context.Context, arg LogAccountTransferParams) (AccountTransfer, error) {
-	row := q.db.QueryRow(ctx, logAccountTransfer, arg.FromTransactionID, arg.ToTransactionID)
-	var i AccountTransfer
-	err := row.Scan(&i.FromTransactionID, &i.ToTransactionID)
-	return i, err
+func (q *Queries) LogAccountTransfer(ctx context.Context, arg LogAccountTransferParams) error {
+	_, err := q.db.Exec(ctx, logAccountTransfer, arg.FromTransactionID, arg.ToTransactionID)
+	return err
 }
 
 const logTransaction = `-- name: LogTransaction :one

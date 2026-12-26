@@ -34,7 +34,7 @@ JOIN transactions t ON t.id = @transaction_id::uuid
 JOIN accounts a ON t.account_id = a.id
 RETURNING *;
 
--- name: LogAccountTransfer :one
+-- name: LogAccountTransfer :exec
 INSERT INTO account_transfers (from_transaction_id, to_transaction_id)
 VALUES (
     @from_transaction_id::uuid,
