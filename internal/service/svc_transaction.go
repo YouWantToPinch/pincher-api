@@ -340,7 +340,15 @@ func (r UpsertTransactionRequest) IsTransfer() bool {
 	return r.hasTransferIntent() && r.txnType.IsTransfer()
 }
 
-func (s *TxnAPIService) LogTransaction(ctx context.Context, r UpsertTransactionRequest) ([]models.Transaction, error) {
+func (s *TxnAPIService) UpsertTransaction(ctx context.Context, id *uuid.UUID, r UpsertTransactionRequest) ([]models.Transaction, error) {
+	if id == nil {
+		return s.logTransaction(ctx, r)
+	} else {
+		return s.updateTransaction(ctx, *id, r)
+	}
+}
+
+func (s *TxnAPIService) logTransaction(ctx context.Context, r UpsertTransactionRequest) ([]models.Transaction, error) {
 	pathBudgetID := UUIDFromContext(ctx, "budget_id")
 	validatedUserID := UUIDFromContext(ctx, "user_id")
 
@@ -358,7 +366,7 @@ func (s *TxnAPIService) LogTransaction(ctx context.Context, r UpsertTransactionR
 		r.Date = &now
 	}
 
-	mainTxn := repository.LogTransactionParams{
+	mainTxn := repository.UpsertTransactionParams{
 		BudgetID:        pathBudgetID,
 		LoggerID:        validatedUserID,
 		AccountName:     *r.AccountName,
@@ -372,7 +380,7 @@ func (s *TxnAPIService) LogTransaction(ctx context.Context, r UpsertTransactionR
 
 	var loggedTxns []database.Transaction
 	if r.IsTransfer() {
-		inverseTxn := repository.LogTransactionParams{
+		inverseTxn := repository.UpsertTransactionParams{
 			BudgetID:        pathBudgetID,
 			LoggerID:        validatedUserID,
 			AccountName:     *r.TransferAccountName,
@@ -399,6 +407,37 @@ func (s *TxnAPIService) LogTransaction(ctx context.Context, r UpsertTransactionR
 
 	var txns []models.Transaction
 	for _, dbTxn := range loggedTxns {
+		txns = append(txns, models.Transaction(dbTxn))
+	}
+
+	return txns, nil
+}
+
+func (s *TxnAPIService) updateTransaction(ctx context.Context, id uuid.UUID, r UpsertTransactionRequest) ([]models.Transaction, error) {
+	pathBudgetID := UUIDFromContext(ctx, "budget_id")
+	validatedUserID := UUIDFromContext(ctx, "user_id")
+
+	if err := r.validate(); err != nil {
+		return nil, ErrTxnEmptyInvalidInput
+	}
+
+	dbTxns, err := s.repo.UpdateTransaction(ctx, id, repository.UpsertTransactionParams{
+		BudgetID:        pathBudgetID,
+		LoggerID:        validatedUserID,
+		AccountName:     *r.AccountName,
+		TransactionType: string(r.txnType),
+		TransactionDate: *r.Date,
+		PayeeName:       *r.PayeeName,
+		Notes:           *r.Notes,
+		Cleared:         *r.Cleared,
+		Amounts:         r.Amounts,
+	})
+	if err != nil {
+		return nil, ErrTxnInternalCreate
+	}
+
+	var txns []models.Transaction
+	for _, dbTxn := range dbTxns {
 		txns = append(txns, models.Transaction(dbTxn))
 	}
 

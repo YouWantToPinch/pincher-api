@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/YouWantToPinch/pincher-api/internal/database"
@@ -48,14 +49,14 @@ func (r *PGTxnRepository) GetLinkedTransaction(ctx context.Context, id uuid.UUID
 	return r.queries.GetLinkedTransaction(ctx, id)
 }
 
-func (r *PGTxnRepository) LogTransaction(ctx context.Context, arg LogTransactionParams) (database.Transaction, error) {
+func (r *PGTxnRepository) LogTransaction(ctx context.Context, arg UpsertTransactionParams) (database.Transaction, error) {
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
 		return database.Transaction{}, err
 	}
 	defer tx.Rollback(ctx)
 
-	txns, err := r.logTransaction(&tx, ctx, arg)
+	txn, err := r.upsertTransaction(&tx, ctx, nil, arg)
 	if err != nil {
 		return database.Transaction{}, err
 	}
@@ -64,17 +65,51 @@ func (r *PGTxnRepository) LogTransaction(ctx context.Context, arg LogTransaction
 		return database.Transaction{}, err
 	}
 
-	return txns, nil
+	return txn, nil
 }
 
-func (r *PGTxnRepository) LogAccountTransferTxn(ctx context.Context, from, to LogTransactionParams) ([]database.Transaction, error) {
+func (r *PGTxnRepository) UpdateTransaction(ctx context.Context, id uuid.UUID, arg UpsertTransactionParams) ([]database.Transaction, error) {
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
 
-	txns, err := r.logTransactions(&tx, ctx, []LogTransactionParams{from, to})
+	q := r.choose(&tx)
+
+	var txns []database.Transaction
+	txn, err := r.upsertTransaction(&tx, ctx, &id, arg)
+	if err != nil {
+		return nil, fmt.Errorf("could not log new transfer transaction: %w", err)
+	}
+	txns = append(txns, txn)
+	if strings.Contains(txn.TransactionType, "TRANSFER") {
+		linkedTxn, err := q.GetLinkedTransaction(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("updated transaction has transfer type '%s', but no linked transaction could be found: %w", txn.TransactionType, err)
+		}
+		txns = append(txns, linkedTxn)
+	}
+
+	if err = r.logAccountTransfer(ctx, txns[0].ID, txns[1].ID); err != nil {
+		return nil, fmt.Errorf("could not log new transfer transaction: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	return txns, nil
+}
+
+func (r *PGTxnRepository) LogAccountTransferTxn(ctx context.Context, from, to UpsertTransactionParams) ([]database.Transaction, error) {
+	tx, err := r.Pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	txns, err := r.logTransactions(&tx, ctx, []UpsertTransactionParams{from, to})
 	if err != nil {
 		return nil, fmt.Errorf("could not log new transfer transaction: %w", err)
 	}
@@ -93,7 +128,7 @@ func (r *PGTxnRepository) LogAccountTransferTxn(ctx context.Context, from, to Lo
 	return txns, nil
 }
 
-type LogTransactionParams struct {
+type UpsertTransactionParams struct {
 	BudgetID        uuid.UUID
 	LoggerID        uuid.UUID
 	AccountName     string
@@ -112,7 +147,7 @@ func (r *PGTxnRepository) choose(tx *pgx.Tx) *database.Queries {
 	return r.queries
 }
 
-func (r *PGTxnRepository) logTransaction(tx *pgx.Tx, ctx context.Context, args LogTransactionParams) (database.Transaction, error) {
+func (r *PGTxnRepository) upsertTransaction(tx *pgx.Tx, ctx context.Context, txnID *uuid.UUID, args UpsertTransactionParams) (database.Transaction, error) {
 	q := r.choose(tx)
 
 	accountInfo, err := q.GetBudgetAccountIDAndTypeByName(ctx, database.GetBudgetAccountIDAndTypeByNameParams{
@@ -131,27 +166,38 @@ func (r *PGTxnRepository) logTransaction(tx *pgx.Tx, ctx context.Context, args L
 		return database.Transaction{}, fmt.Errorf("could not resolve account by name '%s': %w", args.AccountName, err)
 	}
 
-	newTxn, err := q.LogTransaction(ctx, database.LogTransactionParams{
-		BudgetID:        args.BudgetID,
-		AccountID:       accountInfo.ID,
-		PayeeID:         payeeID,
-		TransactionType: args.TransactionType,
-		TransactionDate: args.TransactionDate,
-		Notes:           args.Notes,
-		Cleared:         args.Cleared,
-	})
-	if err != nil {
-		return database.Transaction{}, err
+	var txn database.Transaction
+	if txnID != nil {
+		if dbTxn, err := q.GetTransactionByID(ctx, *txnID); err != nil {
+			txn = dbTxn
+		}
+	} else {
+		txn, err = q.LogTransaction(ctx, database.LogTransactionParams{
+			BudgetID:        args.BudgetID,
+			AccountID:       accountInfo.ID,
+			PayeeID:         payeeID,
+			TransactionType: args.TransactionType,
+			TransactionDate: args.TransactionDate,
+			Notes:           args.Notes,
+			Cleared:         args.Cleared,
+		})
+		if err != nil {
+			return database.Transaction{}, err
+		}
 	}
-	if _, err := r.logTransactionSplits(tx, ctx, &newTxn, accountInfo.AccountType, args.Amounts); err != nil {
+	if _, err := r.upsertTransactionSplits(tx, ctx, &txn, accountInfo.AccountType, args.Amounts); err != nil {
 		return database.Transaction{}, err
 	}
 
-	return newTxn, nil
+	return txn, nil
 }
 
-func (r *PGTxnRepository) logTransactionSplits(tx *pgx.Tx, ctx context.Context, txn *database.Transaction, accountType string, amounts map[string]int64) ([]database.TransactionSplit, error) {
+func (r *PGTxnRepository) upsertTransactionSplits(tx *pgx.Tx, ctx context.Context, txn *database.Transaction, accountType string, amounts map[string]int64) ([]database.TransactionSplit, error) {
 	q := r.choose(tx)
+
+	if err := q.DeleteTransactionSplits(ctx, txn.ID); err != nil {
+		return nil, fmt.Errorf("could not delete transaction splits: %w", err)
+	}
 
 	splits := make(map[string]int64, len(amounts))
 	for k, v := range amounts {
@@ -185,10 +231,10 @@ func (r *PGTxnRepository) logTransactionSplits(tx *pgx.Tx, ctx context.Context, 
 	return txnSplits, nil
 }
 
-func (r *PGTxnRepository) logTransactions(tx *pgx.Tx, ctx context.Context, args []LogTransactionParams) ([]database.Transaction, error) {
+func (r *PGTxnRepository) logTransactions(tx *pgx.Tx, ctx context.Context, args []UpsertTransactionParams) ([]database.Transaction, error) {
 	var txns []database.Transaction
 	for i, a := range args {
-		txn, err := r.logTransaction(tx, ctx, a)
+		txn, err := r.upsertTransaction(tx, ctx, nil, a)
 		if err != nil {
 			return nil, fmt.Errorf("could not log new transaction %d of %d: %w", i+1, len(args), err)
 		}

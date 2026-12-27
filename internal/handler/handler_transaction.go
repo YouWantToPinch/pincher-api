@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/YouWantToPinch/pincher-api/internal/service"
+	"github.com/google/uuid"
 )
 
 type TxnHandler struct {
@@ -144,7 +145,14 @@ type UpsertTransactionRequest struct {
 func (ur UpsertTransactionRequest) validate(method string) error {
 	prefix := "incorrect shape for request body"
 	switch method {
-	case http.MethodPost, http.MethodPut:
+	case http.MethodPut:
+		if ur.Notes == nil ||
+			ur.Cleared == nil {
+			return fmt.Errorf("%s: missing fields", prefix)
+		}
+		// POST can provide defaults for 'notes' and 'is_cleared', but PUT is held to a higher standard
+		fallthrough
+	case http.MethodPost:
 		if ur.AccountName == nil ||
 			ur.PayeeName == nil ||
 			len(ur.Amounts) == 0 {
@@ -165,7 +173,19 @@ func (ur UpsertTransactionRequest) validate(method string) error {
 	return nil
 }
 
-func (h *TxnHandler) handleLogTransaction(w http.ResponseWriter, r *http.Request) {
+func (h *TxnHandler) handleUpsertTransaction(w http.ResponseWriter, r *http.Request) {
+	var id uuid.UUID
+	var err error
+	id, err = parseUUIDFromPath("transaction_id", r)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "missing path parameter 'transaction_id'", err)
+		return
+	}
+	if r.Method != http.MethodPost {
+		respondWithError(w, http.StatusBadRequest, "transaction_date could not be parsed", err)
+		return
+	}
+
 	rqPayload, err := decodePayload[UpsertTransactionRequest](r)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "", err)
@@ -190,7 +210,7 @@ func (h *TxnHandler) handleLogTransaction(w http.ResponseWriter, r *http.Request
 		maps.Copy(amounts, rqPayload.Amounts)
 	}
 
-	_, err = h.svc.LogTransaction(r.Context(), service.UpsertTransactionRequest{
+	_, err = h.svc.UpsertTransaction(r.Context(), &id, service.UpsertTransactionRequest{
 		AccountName:         rqPayload.AccountName,
 		TransferAccountName: rqPayload.TransferAccountName,
 		PayeeName:           rqPayload.PayeeName,
@@ -218,7 +238,7 @@ func (h *TxnHandler) handleLogTransaction(w http.ResponseWriter, r *http.Request
 func (h *TxnHandler) handleDeleteTransaction(w http.ResponseWriter, r *http.Request) {
 	id, err := parseUUIDFromPath("transaction_id", r)
 	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "", err)
+		respondWithError(w, http.StatusBadRequest, "missing path parameter", err)
 		return
 	}
 
