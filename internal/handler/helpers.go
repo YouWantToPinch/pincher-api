@@ -105,9 +105,12 @@ func parseUUIDFromPath(pathParam string, r *http.Request) (uuid.UUID, error) {
 		if err != nil {
 			return uuid.Nil, fmt.Errorf("value '%s' for path parameter '%s' could not be parsed as UUID: %w", uuidString, pathParam, err)
 		}
+		if parsedID == uuid.Nil {
+			return uuid.Nil, fmt.Errorf("value for path parameter '%s' is empty", pathParam)
+		}
 		return parsedID, nil
 	} else {
-		return uuid.Nil, fmt.Errorf("value '%s' for path parameter '%s' is empty", uuidString, pathParam)
+		return uuid.Nil, fmt.Errorf("value for path parameter '%s' not found", pathParam)
 	}
 }
 

@@ -2,8 +2,11 @@ package handler
 
 import (
 	"errors"
+	"fmt"
+	"maps"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/YouWantToPinch/pincher-api/internal/service"
 )
@@ -115,6 +118,99 @@ func (h *TxnHandler) handleGetTransactionSplits(w http.ResponseWriter, r *http.R
 		return
 	default:
 		respondWithError(w, http.StatusInternalServerError, "could not get splits associated with transaction", err)
+		return
+	}
+}
+
+// UpsertTransactionRequest represents a raw POST or PUT payload sent by a client.
+type UpsertTransactionRequest struct {
+	AccountName         *string `json:"account_name"`
+	TransferAccountName *string `json:"transfer_account_name"`
+	PayeeName           *string `json:"payee_name"`
+	// TransactionDate is a time string in the custom format "2006-01-02" (YYYY-MM-DD)
+	TransactionDate *string `json:"transaction_date"`
+	Notes           *string `json:"notes"`
+	/* Amounts associates category names with the amount spent from each.
+	If there is only one entry in Amounts, the transaction is not truly split.
+	Nonetheless, all transactions are associated with at least one txn split.
+	A 'txn split' reflects the sum of spending toward one particular category within the transaction.
+	*/
+	Amounts map[string]int64 `json:"amounts"`
+	Cleared *bool            `json:"is_cleared"`
+}
+
+// validate returns an error if the fields expected by this request were
+// not provided, given an HTTP method.
+func (ur UpsertTransactionRequest) validate(method string) error {
+	prefix := "incorrect shape for request body"
+	switch method {
+	case http.MethodPost, http.MethodPut:
+		if ur.AccountName == nil ||
+			ur.PayeeName == nil ||
+			len(ur.Amounts) == 0 {
+			return fmt.Errorf("%s: missing fields", prefix)
+		}
+	case http.MethodPatch:
+		if ur.AccountName == nil &&
+			ur.PayeeName == nil &&
+			ur.TransactionDate == nil &&
+			len(ur.Amounts) == 0 &&
+			ur.Notes == nil &&
+			ur.Cleared == nil {
+			return errors.New("no fields provided")
+		}
+	default:
+		return fmt.Errorf("%s: invalid method", prefix)
+	}
+	return nil
+}
+
+func (h *TxnHandler) handleLogTransaction(w http.ResponseWriter, r *http.Request) {
+	rqPayload, err := decodePayload[UpsertTransactionRequest](r)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "", err)
+		return
+	}
+	if err := rqPayload.validate(r.Method); err != nil {
+		respondWithError(w, http.StatusBadRequest, err.Error(), err)
+		return
+	}
+
+	var date time.Time
+	if requestDate := rqPayload.TransactionDate; requestDate != nil {
+		date, err = time.Parse("2006-01-02", *requestDate)
+		if err != nil {
+			respondWithError(w, http.StatusBadRequest, "transaction_date could not be parsed", err)
+			return
+		}
+	}
+
+	amounts := service.AmountMapping{}
+	if len(rqPayload.Amounts) > 0 {
+		maps.Copy(amounts, rqPayload.Amounts)
+	}
+
+	_, err = h.svc.LogTransaction(r.Context(), service.UpsertTransactionRequest{
+		AccountName:         rqPayload.AccountName,
+		TransferAccountName: rqPayload.TransferAccountName,
+		PayeeName:           rqPayload.PayeeName,
+		Date:                &date,
+		Amounts:             amounts,
+		Notes:               rqPayload.Notes,
+		Cleared:             rqPayload.Cleared,
+	})
+	if err == nil {
+		return
+	}
+	switch {
+	case errors.Is(err, service.ErrTxnEmptyInvalidInput):
+		respondWithError(w, http.StatusBadRequest, "invalid input", err)
+		return
+	case errors.Is(err, service.ErrTxnNotFound), errors.Is(err, service.ErrTxnTransferNotFound):
+		respondWithError(w, http.StatusNotFound, "transaction not found", err)
+		return
+	default:
+		respondWithError(w, http.StatusInternalServerError, "could not log transaction", err)
 		return
 	}
 }

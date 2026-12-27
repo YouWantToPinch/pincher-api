@@ -134,7 +134,7 @@ func TestSortTxnsByTransferType(t *testing.T) {
 	})
 }
 
-func Test_AmountMaaping(t *testing.T) {
+func Test_AmountMapping(t *testing.T) {
 	t.Run("Total method", func(t *testing.T) {
 		tests := []struct {
 			name   string
